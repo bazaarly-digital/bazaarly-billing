@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function BillPage() {
   const staff = await requireStaff()
-  const { data: shop } = await supabaseServer().from('eb_shop').select('shop_name,gstin,state_code,upi_id,cashier_discount_limit,points_per_100,point_value,points_min_redeem,tiers').eq('id', 1).single()
+  const { data: shop } = await supabaseServer().from('eb_shop').select('shop_name,gstin,state_code,upi_id,cashier_discount_limit,points_per_100,point_value,points_min_redeem,tiers').single()
   if (!shop?.shop_name || !shop?.gstin || !shop?.state_code) {
     return <div className="banner warn">The shop name, GSTIN and state must be filled in before the first bill. {staff.role === 'owner' ? <Link href="/settings">Open Settings</Link> : 'Ask the owner to fill them in Settings.'}</div>
   }

@@ -26,10 +26,11 @@ language plpgsql stable security definer set search_path = public as $$
 declare b public.eb_bills; s public.eb_shop;
 begin
   if p_token is null or p_token !~ '^[0-9a-f]{64}$' then return null; end if;
-  select * into s from public.eb_shop where id = 1;
-  if not s.bill_link_on then return null; end if;
+  -- Runs as the database owner (not eb_api): the visitor is signed out, so the bill's own shop is used
   select * into b from public.eb_bills where share_token = p_token and not share_off;
   if b.id is null then return null; end if;
+  select * into s from public.eb_shop where id = b.shop_id;
+  if not s.bill_link_on then return null; end if;
   return jsonb_build_object(
     'shop', jsonb_build_object('shop_name', s.shop_name, 'address', s.address, 'phone', s.phone, 'gstin', s.gstin, 'state_code', s.state_code, 'terms', s.terms),
     'bill', jsonb_build_object('bill_no', b.bill_no, 'created_at', b.created_at, 'status', b.status, 'customer_name', b.customer_name,
@@ -40,11 +41,11 @@ begin
     'lines', (select coalesce(jsonb_agg(jsonb_build_object('tag', tag, 'item_name', item_name, 'hsn', hsn, 'purity_code', purity_code, 'pricing', pricing,
         'gross_g', gross_g, 'stone_g', stone_g, 'net_g', net_g, 'rate_per_g', rate_per_g, 'va_pct', va_pct, 'va_g', va_g, 'making_type', making_type,
         'making_input', making_input, 'making_value', making_value, 'stone_value', stone_value, 'mrp', mrp, 'huid', huid, 'line_value', line_value) order by line_no), '[]')
-      from public.eb_bill_lines where bill_id = b.id),
+      from public.eb_bill_lines where bill_id = b.id and shop_id = b.shop_id),
     'payments', (select coalesce(jsonb_agg(jsonb_build_object('method', p.method, 'amount', p.amount, 'points', p.points,
         'voucher_no', o.voucher_no, 'scheme_no', sc.scheme_no) order by p.id), '[]')
       from public.eb_bill_payments p left join public.eb_old_gold o on o.id = p.voucher_id left join public.eb_schemes sc on sc.id = p.scheme_id
-      where p.bill_id = b.id));
+      where p.bill_id = b.id and p.shop_id = b.shop_id));
 end $$;
 revoke all on function public.eb_public_bill(text) from public;
 grant execute on function public.eb_public_bill(text) to anon, authenticated;
@@ -53,6 +54,7 @@ grant execute on function public.eb_set_bill_link(uuid, boolean) to authenticate
 
 -- ── Cash taken out of the drawer ────────────────────────────────────
 create table if not exists public.eb_cash_out (
+  shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
   id          bigserial primary key,
   cash_date   date not null default public.eb_today(),
   amount      numeric(12,2) not null check (amount > 0),
@@ -62,10 +64,11 @@ create table if not exists public.eb_cash_out (
   cancelled_reason text,
   cancelled_by_name text
 );
-create index if not exists eb_cash_out_date on public.eb_cash_out(cash_date);
+create index if not exists eb_cash_out_date on public.eb_cash_out(shop_id, cash_date);
 
 -- ── Day close ───────────────────────────────────────────────────────
 create table if not exists public.eb_day_closes (
+  shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
   id            bigserial primary key,
   close_date    date not null,
   summary       jsonb not null,          -- the day's figures at the moment of closing
@@ -82,7 +85,7 @@ create table if not exists public.eb_day_closes (
   reopened_by_name text,
   reopened_at   timestamptz
 );
-create unique index if not exists eb_day_closes_one_live on public.eb_day_closes(close_date) where not reopened;
+create unique index if not exists eb_day_closes_one_live on public.eb_day_closes(shop_id, close_date) where not reopened;
 
 create or replace function public.eb_add_cash_out(p_amount numeric, p_reason text) returns bigint
 language plpgsql security definer set search_path = public as $$
@@ -218,7 +221,7 @@ begin
       if nullif(trim(t->>'name'), '') is null or (t->>'min_spend')::numeric < 0 then raise exception 'Each tier needs a name and a spend of ₹0 or more'; end if;
     end loop;
   end if;
-  select to_jsonb(s) into v_old from public.eb_shop s where id = 1;
+  select to_jsonb(s) into v_old from public.eb_shop s where id = public.eb_shop_id();
   update public.eb_shop set shop_name = public.eb_j_text(p,'shop_name'), address = public.eb_j_text(p,'address'), phone = public.eb_j_text(p,'phone'),
     gstin = upper(public.eb_j_text(p,'gstin')), pan = upper(public.eb_j_text(p,'pan')), state_name = public.eb_j_text(p,'state_name'),
     state_code = public.eb_j_text(p,'state_code'), upi_id = public.eb_j_text(p,'upi_id'), terms = public.eb_j_text(p,'terms'),
@@ -231,8 +234,8 @@ begin
     tiers = coalesce(p->'tiers', tiers),
     bill_link_on = coalesce((p->>'bill_link_on')::boolean, bill_link_on),
     updated_at = now()
-  where id = 1;
-  select to_jsonb(s) into v_new from public.eb_shop s where id = 1;
+  where id = public.eb_shop_id();
+  select to_jsonb(s) into v_new from public.eb_shop s where id = public.eb_shop_id();
   perform public.eb_log('settings.changed', jsonb_build_object('changes',
     (select coalesce(jsonb_object_agg(k, jsonb_build_object('old', v_old->k, 'new', v_new->k)), '{}')
        from jsonb_object_keys(v_new) k where k <> 'updated_at' and v_old->k is distinct from v_new->k)));

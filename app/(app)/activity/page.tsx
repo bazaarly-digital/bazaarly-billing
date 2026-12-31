@@ -12,6 +12,7 @@ function describe(r: Row): string {
     case 'rates.saved': return 'Set rates: ' + (d.changes ?? []).map((c: any) => `${c.purity} ${c.old == null ? '' : inr(Number(c.old)) + ' → '}${inr(Number(c.new))}`).join(', ')
     case 'purity.added': return `Added purity ${d.code} (${d.metal}, ${d.fineness}%)`
     case 'owner.claimed': return 'Set up Ease Bill as owner'
+    case 'shop.created': return `Created the shop ${d.shop_name}`
     case 'staff.added': return `Added ${d.name} as ${d.role}`
     case 'staff.disabled': return `Turned off ${d.name}`
     case 'staff.enabled': return `Turned on ${d.name}`

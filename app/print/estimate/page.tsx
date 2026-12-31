@@ -9,7 +9,7 @@ export default function Estimate() {
   useEffect(() => {
     const raw = sessionStorage.getItem('eb_estimate'); if (!raw) return
     const { quote, customer, at } = JSON.parse(raw)
-    supabaseBrowser().from('eb_shop').select('*').eq('id', 1).single().then(({ data: shop }) =>
+    supabaseBrowser().from('eb_shop').select('*').single().then(({ data: shop }) =>
       setD({ kind: 'estimate', shop, date: at, customer, lines: quote.lines, payments: [], t: { ...quote.totals, rates: quote.rates } }))
   }, [])
   return <>{d ? <><PrintBar /><InvoiceDoc d={d} /></> : <p style={{ padding: 20 }}>Nothing to print. Make the estimate from the Bill screen.</p>}</>

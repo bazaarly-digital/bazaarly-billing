@@ -10,7 +10,7 @@ export async function loadBill(id: string) {
   const [{ data: lines }, { data: pays }, { data: shop }] = await Promise.all([
     sb.from('eb_bill_lines').select('*').eq('bill_id', id).order('line_no'),
     sb.from('eb_bill_payments').select('*, eb_old_gold(voucher_no, eb_old_gold_lines(net_g,fine_g,purity,touch_pct)), eb_schemes(scheme_no)').eq('bill_id', id).order('id'),
-    sb.from('eb_shop').select('*').eq('id', 1).single()])
+    sb.from('eb_shop').select('*').single()])
   const doc: DocData = {
     kind: 'invoice', shop, no: bill.bill_no, date: bill.created_at, by: bill.created_by_name, deleted: bill.status === 'deleted' ? bill.delete_reason : null,
     customer: { name: bill.customer_name, phone: bill.customer_phone, address: bill.customer_address, gstin: bill.customer_gstin, pan: bill.customer_pan, state_code: bill.customer_state_code },

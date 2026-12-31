@@ -14,10 +14,10 @@ export default async function Labels({ searchParams }: { searchParams: { ids?: s
   const sb = supabaseServer()
   const { data: pieces } = ids.length ? await sb.from('eb_pieces').select('id,tag,item_id,gross_g,net_g,huid,mrp,stone_value').in('id', ids).eq('status', 'in_stock') : { data: [] }
   const itemIds = Array.from(new Set((pieces ?? []).map((p) => p.item_id)))
-  const [{ data: items }, { data: purities }] = await Promise.all([
+  const [{ data: items }, { data: purities }, { data: shopRow }] = await Promise.all([
     itemIds.length ? sb.from('eb_items').select('id,name,purity_id,pricing').in('id', itemIds) : Promise.resolve({ data: [] as any[] }),
-    sb.from('eb_purities').select('id,code')])
-  const shop = process.env.NEXT_PUBLIC_SHOP_NAME?.split('·')[0].trim() ?? ''
+    sb.from('eb_purities').select('id,code'), sb.from('eb_shop').select('shop_name').maybeSingle()])
+  const shop = shopRow?.shop_name ?? ''
   const list = (pieces ?? []).sort((a, b) => a.tag.localeCompare(b.tag))
 
   return (

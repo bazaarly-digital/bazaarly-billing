@@ -15,7 +15,7 @@ export default async function Customers({ searchParams }: { searchParams: { q?: 
   if (q) query = query.or(`phone.ilike.%${q}%,name.ilike.%${q}%`)
   if (f === 'dues') query = query.gt('dues', 0)
   query = f === 'dues' ? query.order('dues', { ascending: false }) : query.order('last_visit', { ascending: false, nullsFirst: false })
-  const [{ data: rows }, { data: shop }] = await Promise.all([query, sb.from('eb_shop').select('tiers,points_per_100').eq('id', 1).single()])
+  const [{ data: rows }, { data: shop }] = await Promise.all([query, sb.from('eb_shop').select('tiers,points_per_100').single()])
   const { data: all } = await sb.from('eb_customer_summary').select('dues')
   const totalDues = (all ?? []).reduce((a, r) => a + Math.max(0, Number(r.dues)), 0)
   const owing = (all ?? []).filter((r) => Number(r.dues) > 0).length

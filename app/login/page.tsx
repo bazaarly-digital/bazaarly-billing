@@ -24,7 +24,7 @@ function LoginForm() {
     <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--teal)' }}>
       <form onSubmit={submit} className="card" style={{ width: 380 }}>
         <div className="logo" style={{ color: 'var(--teal)', marginBottom: 6 }}><i style={{ background: 'var(--goldbg)' }}>e</i>Ease Bill</div>
-        <p className="sub">{process.env.NEXT_PUBLIC_SHOP_NAME || 'Sign in to billing'}</p>
+        <p className="sub">Sign in to your shop</p>
         {err && <div className="banner err">{err}</div>}
         <label className="f" htmlFor="email">Email</label>
         <input id="email" className="in" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />

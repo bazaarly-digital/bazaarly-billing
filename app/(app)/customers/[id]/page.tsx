@@ -17,7 +17,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
   const { data: c } = await sb.from('eb_customer_summary').select('*').eq('id', params.id).maybeSingle()
   if (!c) notFound()
   const [{ data: shop }, { data: bills }, { data: og }, { data: sch }, { data: pts }, { data: duePays }] = await Promise.all([
-    sb.from('eb_shop').select('tiers,points_per_100,point_value').eq('id', 1).single(),
+    sb.from('eb_shop').select('tiers,points_per_100,point_value').single(),
     sb.from('eb_bills').select('id,bill_no,created_at,total,status,eb_bill_payments(method,amount)').eq('customer_id', c.id).order('created_at', { ascending: false }).limit(100),
     sb.from('eb_old_gold').select('id,voucher_no,created_at,value,used,paid_out,status').eq('customer_id', c.id).order('created_at', { ascending: false }),
     sb.from('eb_schemes').select('id,scheme_no,plan_name,status,months,monthly_amount,bonus_given,used').eq('customer_id', c.id).order('scheme_no', { ascending: false }),

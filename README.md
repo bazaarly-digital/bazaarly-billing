@@ -2,7 +2,7 @@
 
 Jewellery billing and stock app by Bazaarly Digital Technology.
 
-Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It uses the **same Supabase project as the shop's online store** (bazaarly-store), so the shop has one stock list. Every Ease Bill table name starts with `eb_`.
+**One Ease Bill system serves every shop** (decision 107): one Supabase project and one Vercel project on Bazaarly's own accounts, at easebill.in. Shops do not share anything: every record carries its `shop_id`, and the database itself keeps each login inside the shop it works in (see *Keeping shops apart*). Every Ease Bill table name starts with `eb_`.
 
 ## Build status
 | Step | What | Status |
@@ -12,14 +12,26 @@ Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It u
 | 3 | Billing, payments, bill numbers, thermal receipt, A4 invoice, estimate, held bills, Settings, delete a bill with a reason | **built, on branch `step-3-billing`** |
 | 4 | Customers, loyalty points and tiers, dues (khata), old gold vouchers, gold savings schemes | **built, on branch `step-4-customers`** |
 | 5 | Day close with cash count and cash out, reports (day, month, GST, items, stock) with Excel download, customer bill link | **built, on branch `step-5-dayclose`** |
+| S1 | Many shops in one system: shop_id everywhere, shop fence in the database, one login in several shops, shop switcher | **built, on branch `s1-many-shops`** |
 | 6 | Importer for the SuprBill backup file | |
 
-## Set up for a shop
-1. In the shop's Supabase SQL editor, run each file in `supabase/migrations/` in number order. They are safe to run again.
-2. On Vercel, import this repo and set the variables from `.env.example`. Use the same project URL and keys as the shop's store.
-3. Open the app and sign in with the store's admin login. The first time, it asks for your name and makes you the **Owner**.
-4. Owner → **Settings**: shop name, GSTIN, state, UPI ID, invoice terms, and the next bill number (to carry on from old software).
-5. Owner → **Staff** adds Manager and Cashier logins.
+## Set up the system (once)
+1. In Ease Bill's Supabase SQL editor, run each file in `supabase/migrations/` in number order. They are safe to run again. **`0006_shop_isolation.sql` must always run last**, and again after any new migration.
+2. On Vercel, import this repo and set the variables from `.env.example`.
+
+## A new shop
+1. The owner signs in (sign-up with mobile OTP comes in S2). A login with no shop sees **Create your shop**; they become its **Owner**.
+2. Owner → **Settings**: shop name, GSTIN, state, UPI ID, invoice terms, and the next bill number (to carry on from old software).
+3. Owner → **Staff** adds Manager and Cashier logins. An email that already has a login (for example, someone who works in another shop) is linked, and its password stays the same.
+4. Someone who works in more than one shop picks the shop from the switcher in the top bar.
+
+## Keeping shops apart
+- Every `eb_` table has `shop_id`. `eb_shop_id()` is the shop the signed-in login is working in; `eb_role()` is their role in that shop.
+- Screens read tables directly, and row level security only returns rows of that shop.
+- All changes go through database functions that run as the role `eb_api`. That role cannot get around row level security, so a function can only read or change rows of the caller's shop, and new rows are stamped with it.
+- Nine functions run as the database owner because they must look past one shop: who is signed in (`eb_uid`, `eb_shop_id`, `eb_role`, `eb_staff_name`), `eb_create_shop`, `eb_my_shops`, `eb_set_shop`, the server-only `eb_user_id_by_email`, and the public bill link `eb_public_bill`.
+- Numbers count per shop: bill numbers, tag numbers, old gold and scheme numbers. Item names, tag prefixes, purities and customer mobiles are unique inside a shop, not across shops.
+- The server's service key is only used to create staff logins; linking a login to a shop uses the owner's own session.
 
 ## Who can do what
 | | Owner | Manager | Cashier |

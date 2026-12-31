@@ -8,6 +8,6 @@ export async function loadVoucher(id: string) {
     sb.from('eb_old_gold_lines').select('*').eq('voucher_id', id).order('line_no'),
     sb.from('eb_old_gold_payouts').select('*').eq('voucher_id', id).order('at'),
     sb.from('eb_bill_payments').select('amount, eb_bills(id,bill_no,created_at,status)').eq('voucher_id', id),
-    sb.from('eb_shop').select('*').eq('id', 1).single()])
+    sb.from('eb_shop').select('*').single()])
   return { v, lines: lines ?? [], payouts: payouts ?? [], uses: (uses ?? []) as any[], shop }
 }
