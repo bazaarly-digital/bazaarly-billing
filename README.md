@@ -12,7 +12,7 @@ Jewellery billing and stock app by Bazaarly Digital Technology.
 | 3 | Billing, payments, bill numbers, thermal receipt, A4 invoice, estimate, held bills, Settings, delete a bill with a reason | **built, on branch `step-3-billing`** |
 | 4 | Customers, loyalty points and tiers, dues (khata), old gold vouchers, gold savings schemes | **built, on branch `step-4-customers`** |
 | 5 | Day close with cash count and cash out, reports (day, month, GST, items, stock) with Excel download, customer bill link | **built, on branch `step-5-dayclose`** |
-| S1 | Many shops in one system (shop fence in the database), one login = one shop, branches with their own stock, bill numbers and day close, stock transfers, branch rate | **built, on branch `s1-many-shops`** |
+| S1 | Many shops in one system (shop fence in the database), one login = one shop, branches with their own stock, bill numbers and day close, stock transfers, branch rate | **merged into main** |
 | 6 | Importer for the SuprBill backup file | |
 
 ## Set up the system (once)
