@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'crypto'
+import { msg91Send } from '@/lib/msg91'
 
 // Supabase "Send SMS" hook (decision 112): Supabase sign-in makes the OTP, and calls this route
 // to deliver it through MSG91. The request is signed (Standard Webhooks) with SEND_SMS_HOOK_SECRET,
@@ -28,15 +29,8 @@ export async function POST(req: Request) {
   try { const j = JSON.parse(body); phone = String(j?.user?.phone ?? ''); otp = String(j?.sms?.otp ?? '') } catch { return fail(400, 'Bad request') }
   phone = phone.replace(/\D/g, '')
   if (!/^91[6-9]\d{9}$/.test(phone) || !/^\d{4,8}$/.test(otp)) return fail(400, 'Only Indian mobile numbers are supported')
-  const key = process.env.MSG91_AUTH_KEY, template = process.env.MSG91_TEMPLATE_ID
-  if (!key || !template) return fail(500, 'SMS is not set up yet')
-  // MSG91 Flow API: the DLT-approved OTP template, with the code in its variable (default name "otp")
-  const r = await fetch(process.env.MSG91_URL || 'https://control.msg91.com/api/v5/flow', {
-    method: 'POST', headers: { authkey: key, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ template_id: template, short_url: '0', recipients: [{ mobiles: phone, [process.env.MSG91_OTP_VAR || 'otp']: otp }] }),
-  }).catch(() => null)
-  if (!r || !r.ok) return fail(502, 'Could not send the SMS. Please try again.')
-  const res = await r.json().catch(() => ({}))
-  if (res?.type === 'error') return fail(502, 'Could not send the SMS. Please try again.')
+  if (!process.env.MSG91_AUTH_KEY || !process.env.MSG91_TEMPLATE_ID) return fail(500, 'SMS is not set up yet')
+  // the DLT-approved OTP template, with the code in its variable (default name "otp")
+  if (!(await msg91Send(process.env.MSG91_TEMPLATE_ID, phone, { [process.env.MSG91_OTP_VAR || 'otp']: otp }))) return fail(502, 'Could not send the SMS. Please try again.')
   return Response.json({})
 }

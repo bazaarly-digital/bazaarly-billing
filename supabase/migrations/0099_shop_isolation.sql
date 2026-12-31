@@ -35,8 +35,10 @@ do $$ declare t text; pol record; begin
     execute format('revoke insert, update, delete, truncate on public.%I from authenticated', t);
     execute format('grant select on public.%I to authenticated', t);
     execute format('grant all on public.%I to service_role', t);
-    if t = 'eb_trials' then
+    if t in ('eb_trials','eb_rzp_plans','eb_receipt_series','eb_reminders_sent') then
       execute format('revoke all on public.%I from authenticated', t);   -- server only: no policy, so no rows for anyone else
+    elsif t = 'eb_payments' then   -- written only by the server after Razorpay confirms; the owner reads their shop's
+      execute format('create policy eb_read on public.%I for select to authenticated using (shop_id = (select public.eb_shop_id()) and (select public.eb_role()) = ''owner'')', t);
     elsif t = 'eb_user_branch' then
       execute format('create policy eb_read on public.%I for select to authenticated using (user_id = (select public.eb_uid()))', t);
     elsif t in ('eb_pieces','eb_bills','eb_bill_lines','eb_bill_payments','eb_bill_series','eb_day_closes','eb_cash_out') then
@@ -78,7 +80,7 @@ do $$ declare f record; begin
     if f.prosecdef and f.proname not in ('eb_uid','eb_shop_id','eb_role','eb_staff_name','eb_all_branches','eb_branch_id','eb_need_branch',
         'eb_create_shop','eb_my_branches','eb_set_branch','eb_save_branch','eb_link_staff','eb_user_id_by_email','eb_public_bill',
         'eb_dues_balance','eb_tag_taken','eb_send_transfer','eb_receive_transfer','eb_cancel_transfer',
-        'eb_shop_writable','eb_user_id_by_phone','eb_admin_set_plan') then
+        'eb_shop_writable','eb_user_id_by_phone','eb_admin_set_plan','eb_check_staff_room','eb_record_payment','eb_apply_next_plans','eb_take_reminders') then
       execute format('alter function %s owner to eb_api', f.sig);
     end if;
   end loop;

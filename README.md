@@ -14,6 +14,7 @@ Jewellery billing and stock app by Bazaarly Digital Technology.
 | 5 | Day close with cash count and cash out, reports (day, month, GST, items, stock) with Excel download, customer bill link | **built, on branch `step-5-dayclose`** |
 | S1 | Many shops in one system (shop fence in the database), one login = one shop, branches with their own stock, bill numbers and day close, stock transfers, branch rate | **merged into main** |
 | S2 | Sign-up with mobile OTP (MSG91), 7-day trial with everything in Pro, read-only after the trial, staff sign in with mobile + password | **merged into main** |
+| S3 | Plans by logins and branches, monthly or yearly, Razorpay pay now and auto-pay, upgrade credit, lower plan at renewal, receipts, reminder SMS | **built, on branch `s3-plans-payments`** |
 | 6 | Importer for the SuprBill backup file | |
 
 ## Set up the system (once)
@@ -34,7 +35,24 @@ Jewellery billing and stock app by Bazaarly Digital Technology.
 ## Trial and plans (decision 112)
 - The owner sees *Free trial: N days left* in the top bar.
 - When the trial (or a paid plan) ends, the shop becomes **read-only**. Everyone can still sign in, open bills and download reports. New bills, rates, stock, customers and settings are refused **by the database**, with a message saying the trial has ended. The owner can still switch staff off. Nothing is deleted; data is kept for 90 days (reminders come with S3/S4).
-- **Plans** page: Starter ₹499, Standard ₹699, Pro ₹1,499 a month + GST. Online payment comes in S3. Until then Bazaarly turns a plan on with the server-only function `eb_admin_set_plan(shop, plan, paid_until, extra_branches)` (Pro: 2 branches plus extras; Starter and Standard: 1).
+- Bazaarly can still turn a plan on by hand with the server-only `eb_admin_set_plan(shop, plan, paid_until, extra_branches)`.
+
+## Plans and payment (decision 115)
+| Plan | Monthly | Yearly (10 months) | Logins | Branches |
+|---|---|---|---|---|
+| Starter | ₹499 | ₹4,990 | Owner + 2 staff | 1 |
+| Standard | ₹699 | ₹6,990 | Owner + 5 staff | 1 |
+| Pro | ₹1,499 | ₹14,990 | Unlimited | 2, then ₹499 a month (₹4,990 a year) each |
+
+- Every plan has every feature. The staff and branch limits are checked in the database. No GST is added while Bazaarly is not GST registered, and each payment gets a plain **receipt** (`BZR/2627/00001`), not a tax invoice.
+- **Pay now** (Plan tab): the database works out the amount, Razorpay checkout takes UPI, card or net banking, and the server checks Razorpay's signature before the plan switches on.
+  - Same plan: adds a period after the paid time.
+  - Higher plan: starts now, and the unused part of the current period is taken off.
+  - Lower plan: starts when the current period ends (the daily job switches it), and only if the shop's staff and branches fit.
+- **Auto-pay** (UPI AutoPay or card, Razorpay Subscriptions): if the shop has paid time left, the first charge is when it ends. For a higher plan, pay the difference with Pay now first. Paying for a different plan turns an old auto-pay off. The owner can turn auto-pay off any time; the paid time stays.
+- **Webhook** `/api/hooks/razorpay` records renewals and payments where the browser closed. Each Razorpay payment counts once.
+- **Daily job** `/api/cron/daily` (Vercel cron, 9 am IST, needs `CRON_SECRET`): switches lower plans on, and sends the reminder SMS 3 days before and on the last day of a trial or plan, to shops without auto-pay. The owner also sees a banner from 7 days before.
+- Set up: Razorpay keys and webhook, the reminder SMS template, and `CRON_SECRET` (see `.env.example`). The CEO types the keys into Vercel; they are never sent in chat.
 
 ## Branches (decision 109)
 - **Shared by all branches:** customers, points and tiers, dues, schemes, old gold vouchers, item names, purities, settings.

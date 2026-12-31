@@ -14,6 +14,9 @@ function describe(r: Row): string {
     case 'owner.claimed': return 'Set up Ease Bill as owner'
     case 'shop.created': return `Created the shop ${d.shop_name} and started the free trial`
     case 'staff.added': return `Added ${d.name} as ${d.role}${d.all_branches ? ' (all branches)' : d.branch ? ` at ${d.branch}` : ''}`
+    case 'plan.paid': return `${d.kind === 'autopay' ? 'Auto-pay paid' : 'Paid'} ₹${Number(d.amount).toLocaleString('en-IN')} for ${String(d.plan).charAt(0).toUpperCase() + String(d.plan).slice(1)} (${d.period === 'year' ? 'yearly' : 'monthly'}${d.extra_branches ? `, +${d.extra_branches} branches` : ''}) until ${new Date(d.until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} · receipt ${d.receipt_no}`
+    case 'autopay.off': return 'Turned off auto-pay'
+    case 'autopay.halted': return 'Auto-pay could not charge the plan'
     case 'staff.password_set': return `Set a new password for ${d.name}`
     case 'plan.set': return `Plan set to ${String(d.plan).charAt(0).toUpperCase() + String(d.plan).slice(1)}${d.paid_until ? `, paid until ${new Date(d.paid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}${d.extra_branches ? ` (+${d.extra_branches} branches)` : ''}`
     case 'rates.branch_cleared': return `${d.branch} went back to the shop's rate`
