@@ -13,17 +13,28 @@ Jewellery billing and stock app by Bazaarly Digital Technology.
 | 4 | Customers, loyalty points and tiers, dues (khata), old gold vouchers, gold savings schemes | **built, on branch `step-4-customers`** |
 | 5 | Day close with cash count and cash out, reports (day, month, GST, items, stock) with Excel download, customer bill link | **built, on branch `step-5-dayclose`** |
 | S1 | Many shops in one system (shop fence in the database), one login = one shop, branches with their own stock, bill numbers and day close, stock transfers, branch rate | **merged into main** |
+| S2 | Sign-up with mobile OTP (MSG91), 7-day trial with everything in Pro, read-only after the trial, staff sign in with mobile + password | **built, on branch `s2-signup`** |
 | 6 | Importer for the SuprBill backup file | |
 
 ## Set up the system (once)
 1. In Ease Bill's Supabase SQL editor, run each file in `supabase/migrations/` in number order. They are safe to run again. **`0099_shop_isolation.sql` must always run last**, and again after any new migration.
 2. On Vercel, import this repo and set the variables from `.env.example`.
+3. OTP SMS (decision 112):
+   - Bazaarly completes DLT registration and gets an OTP template approved, for example "Your Ease Bill code is ##otp##. Do not share it. - Bazaarly", then sets it up in MSG91.
+   - Supabase → Authentication → Sign In / Providers → **Phone**: turn it on (any provider can be picked there; the hook below does the sending), code length 6.
+   - Supabase → Authentication → **Hooks** → *Send SMS hook* → HTTPS → `https://<domain>/api/hooks/send-sms`. Copy the secret it makes into Vercel as `SEND_SMS_HOOK_SECRET`.
+   - In Vercel, set `MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID` (and `MSG91_OTP_VAR` if the template's variable is not called `otp`). The CEO types these in; they are never sent in chat.
 
 ## A new shop
-1. The owner signs in (sign-up with mobile OTP comes in S2). A login with no shop sees **Create your shop**; they become its **Owner**.
+1. The owner opens `/signup` (the website's *Start free trial* button) or `/login`, enters their mobile number and the 6-digit SMS code, then the shop name, their name and state. They become the **Owner** and get a **7-day free trial with everything in Pro** (2 branches). A mobile number gets one trial only.
 2. Owner → **Settings**: shop name, GSTIN, state, UPI ID, invoice terms, and the next bill number (to carry on from old software).
-3. Owner → **Staff** adds Manager and Cashier logins, and picks the branch each one works in. A login belongs to one shop only: an email already working in another shop is refused.
+3. Owner → **Staff** adds Manager and Cashier logins by **mobile number and password** (no SMS is sent, so no cost each time staff sign in), and picks the branch each one works in. Staff sign in at `/login` → *Sign in with password*. If they forget it, the owner presses **Set password**. Older email logins still work there. A login belongs to one shop only: an email already working in another shop is refused.
 4. Owner → **Settings → Branches** adds a branch (Pro plan: 2 included, more as an add-on; Starter and Standard: 1).
+
+## Trial and plans (decision 112)
+- The owner sees *Free trial: N days left* in the top bar.
+- When the trial (or a paid plan) ends, the shop becomes **read-only**. Everyone can still sign in, open bills and download reports. New bills, rates, stock, customers and settings are refused **by the database**, with a message saying the trial has ended. The owner can still switch staff off. Nothing is deleted; data is kept for 90 days (reminders come with S3/S4).
+- **Plans** page: Starter ₹499, Standard ₹699, Pro ₹1,499 a month + GST. Online payment comes in S3. Until then Bazaarly turns a plan on with the server-only function `eb_admin_set_plan(shop, plan, paid_until, extra_branches)` (Pro: 2 branches plus extras; Starter and Standard: 1).
 
 ## Branches (decision 109)
 - **Shared by all branches:** customers, points and tiers, dues, schemes, old gold vouchers, item names, purities, settings.

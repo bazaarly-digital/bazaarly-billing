@@ -12,8 +12,10 @@ function describe(r: Row): string {
     case 'rates.saved': return (d.branch ? `Set ${d.branch}'s own rates: ` : 'Set rates: ') + (d.changes ?? []).map((c: any) => `${c.purity} ${c.old == null ? '' : inr(Number(c.old)) + ' → '}${inr(Number(c.new))}`).join(', ')
     case 'purity.added': return `Added purity ${d.code} (${d.metal}, ${d.fineness}%)`
     case 'owner.claimed': return 'Set up Ease Bill as owner'
-    case 'shop.created': return `Created the shop ${d.shop_name}`
+    case 'shop.created': return `Created the shop ${d.shop_name} and started the free trial`
     case 'staff.added': return `Added ${d.name} as ${d.role}${d.all_branches ? ' (all branches)' : d.branch ? ` at ${d.branch}` : ''}`
+    case 'staff.password_set': return `Set a new password for ${d.name}`
+    case 'plan.set': return `Plan set to ${String(d.plan).charAt(0).toUpperCase() + String(d.plan).slice(1)}${d.paid_until ? `, paid until ${new Date(d.paid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}${d.extra_branches ? ` (+${d.extra_branches} branches)` : ''}`
     case 'rates.branch_cleared': return `${d.branch} went back to the shop's rate`
     case 'branch.added': return `Added the branch ${d.name}${d.bill_prefix ? ` (bills ${d.bill_prefix}/…)` : ''}`
     case 'branch.changed': return `Changed the branch ${d.name}${d.active === false ? ' (closed)' : ''}`

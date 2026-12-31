@@ -6,12 +6,14 @@ import { oldGoldSetup } from '@/lib/oldgold'
 import { loadBranches } from '@/lib/branch'
 import { withBranch } from '@/lib/shop'
 import NeedBranch from '@/components/NeedBranch'
+import { loadAccess } from '@/lib/access'
 
 export const dynamic = 'force-dynamic'
 
 export default async function BillPage() {
   const staff = await requireStaff()
-  const br = await loadBranches()
+  const [br, access] = await Promise.all([loadBranches(), loadAccess()])
+  if (access?.read_only) return <><h1>Bill</h1><p className="sub">New bills are paused until {staff.role === 'owner' ? <Link href="/plans">a plan is chosen</Link> : 'the owner chooses a plan'}. Past bills are in <Link href="/bills">Bills</Link>.</p></>
   if (!br.current) return <NeedBranch what="make bills" />
   const sb = supabaseServer()
   const [{ data: shopRow }, { data: branch }] = await Promise.all([sb.from('eb_shop').select('shop_name,gstin,state_code,state_name,address,phone,bill_prefix,upi_id,cashier_discount_limit,points_per_100,point_value,points_min_redeem,tiers').single(),

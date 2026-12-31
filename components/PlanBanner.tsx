@@ -1,0 +1,18 @@
+import Link from 'next/link'
+import { type Access, dateIN } from '@/lib/access'
+
+// Trial days left (owner), and a read-only notice once the trial or plan has ended (everyone)
+export default function PlanBanner({ a, owner }: { a: Access | null; owner: boolean }) {
+  if (!a) return null
+  if (a.read_only) return (
+    <div className="banner err" role="alert" style={{ margin: '12px 32px 0' }}>
+      <span><b>{a.plan === 'trial' ? `Your free trial ended on ${dateIN(a.ends_at)}.` : `Your plan ended on ${dateIN(a.ends_at)}.`}</b> You can still see and download all your bills and reports, but new bills and changes are paused. {owner ? <Link href="/plans">Choose a plan</Link> : 'Please tell the owner.'}</span>
+    </div>)
+  if (owner && a.plan === 'trial') return (
+    <div className="banner warn" style={{ margin: '12px 32px 0' }}>
+      <span><b>Free trial: {a.days_left} day{a.days_left === 1 ? '' : 's'} left</b> (until {dateIN(a.ends_at)}). Every Pro feature is included. <Link href="/plans">See plans</Link></span>
+    </div>)
+  if (owner && a.days_left <= 5) return (
+    <div className="banner warn" style={{ margin: '12px 32px 0' }}><span>Your plan renews on {dateIN(a.ends_at)}. <Link href="/plans">See plans</Link></span></div>)
+  return null
+}

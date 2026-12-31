@@ -6,12 +6,14 @@ import Tabs from '@/components/Tabs'
 import SignOut from '@/components/SignOut'
 import BranchSwitch from '@/components/BranchSwitch'
 import { loadBranches } from '@/lib/branch'
+import { loadAccess } from '@/lib/access'
+import PlanBanner from '@/components/PlanBanner'
 
 export const dynamic = 'force-dynamic'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff()
-  const [{ purities, todayRates }, br] = await Promise.all([loadRates(0), loadBranches()])
+  const [{ purities, todayRates }, br, access] = await Promise.all([loadRates(0), loadBranches(), loadAccess()])
   const shown = purities.filter((p) => p.is_base || p.code === '22K')
   return (
     <>
@@ -27,6 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="user"><div className="av">{staff.name.charAt(0).toUpperCase()}</div>{staff.name} · {ROLE_LABEL[staff.role]}<SignOut /></div>
       </header>
       <Tabs role={staff.role} />
+      <PlanBanner a={access} owner={staff.role === 'owner'} />
       <main className="page">{children}</main>
     </>
   )
