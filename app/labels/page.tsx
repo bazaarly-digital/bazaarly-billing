@@ -21,9 +21,9 @@ export default async function Labels({ searchParams }: { searchParams: { ids?: s
   const list = (pieces ?? []).sort((a, b) => a.tag.localeCompare(b.tag))
 
   return (
-    <html><body style={{ margin: 0, background: '#e9e4dc' }}>
+    <>
       <style>{`
-        @page { size: 95mm 15mm; margin: 0 }
+        body { background: #e9e4dc } @page { size: 95mm 15mm; margin: 0 }
         .lab { width: 95mm; height: 15mm; background: #fff; display: flex; font-family: Arial, sans-serif; color: #000; overflow: hidden; box-sizing: border-box; padding: 1mm 0 1mm 2mm }
         .bc { width: 29mm; display: flex; flex-direction: column; justify-content: center }
         .bc svg { width: 28mm; height: 8.5mm; display: block }
@@ -55,6 +55,6 @@ export default async function Labels({ searchParams }: { searchParams: { ids?: s
         })}
         {list.length === 0 && <p>No pieces in stock were picked.</p>}
       </div>
-    </body></html>
+    </>
   )
 }

@@ -15,6 +15,16 @@ function describe(r: Row): string {
     case 'staff.added': return `Added ${d.name} as ${d.role}`
     case 'staff.disabled': return `Turned off ${d.name}`
     case 'staff.enabled': return `Turned on ${d.name}`
+    case 'item.added': return `Added item name ${d.name}`
+    case 'item.changed': return `Changed item name ${d.name}`
+    case 'piece.added': return `Added piece ${d.tag} (${d.item})`
+    case 'piece.changed': return `Changed piece ${d.tag}: ` + Object.entries(d.changes ?? {}).filter(([k]) => !['id'].includes(k)).map(([k, v]: any) => `${k} ${v.old ?? '—'} → ${v.new ?? '—'}`).join(', ')
+    case 'piece.removed': return `Removed piece ${d.tag}: ${d.reason}`
+    case 'bill.created': return `Bill ${d.bill_no} ₹${Number(d.total).toLocaleString('en-IN')}${Number(d.discount) > 0 ? ` (discount ₹${Number(d.discount).toLocaleString('en-IN')})` : ''}`
+    case 'bill.deleted': return `Deleted bill ${d.bill_no}: ${d.reason}`
+    case 'bill.price_changed': return `Bill ${d.bill_no}, ${d.tag}: VA ${d.va_pct?.old}% → ${d.va_pct?.new}%, making ${d.making?.old} → ${d.making?.new}`
+    case 'settings.changed': return 'Changed settings: ' + Object.keys(d.changes ?? {}).join(', ')
+    case 'bill_no.set': return `Next bill number set from ${d.old} to ${d.new}`
     default: return r.action
   }
 }

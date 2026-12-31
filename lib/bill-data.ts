@@ -1,0 +1,20 @@
+import { supabaseServer } from './supabase-server'
+import type { DocData } from '@/components/InvoiceDoc'
+
+export async function loadBill(id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null
+  const sb = supabaseServer()
+  const { data: bill } = await sb.from('eb_bills').select('*').eq('id', id).maybeSingle()
+  if (!bill) return null
+  const [{ data: lines }, { data: pays }, { data: shop }] = await Promise.all([
+    sb.from('eb_bill_lines').select('*').eq('bill_id', id).order('line_no'),
+    sb.from('eb_bill_payments').select('*').eq('bill_id', id).order('id'),
+    sb.from('eb_shop').select('*').eq('id', 1).single()])
+  const doc: DocData = {
+    kind: 'invoice', shop, no: bill.bill_no, date: bill.created_at, by: bill.created_by_name, deleted: bill.status === 'deleted' ? bill.delete_reason : null,
+    customer: { name: bill.customer_name, phone: bill.customer_phone, address: bill.customer_address, gstin: bill.customer_gstin, pan: bill.customer_pan, state_code: bill.customer_state_code },
+    lines: lines ?? [], payments: (pays ?? []).map((p) => ({ ...p, amount: Number(p.amount) })),
+    t: { ...bill, value: (lines ?? []).reduce((a, l) => a + Number(l.line_value), 0), rates: bill.rates },
+  }
+  return { bill, lines: lines ?? [], pays: pays ?? [], shop, doc }
+}
