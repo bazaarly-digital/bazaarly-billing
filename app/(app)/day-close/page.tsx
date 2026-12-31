@@ -1,5 +1,7 @@
 import Link from 'next/link'
 import { requireStaff } from '@/lib/staff'
+import { loadBranches } from '@/lib/branch'
+import NeedBranch from '@/components/NeedBranch'
 import { supabaseServer } from '@/lib/supabase-server'
 import { todayIST } from '@/lib/rates'
 import { rs } from '@/lib/money'
@@ -12,6 +14,7 @@ const dt = (x: string) => new Date(x).toLocaleString('en-IN', { timeZone: 'Asia/
 
 export default async function DayClose({ searchParams }: { searchParams: { d?: string } }) {
   const staff = await requireStaff()
+  if (!(await loadBranches()).current) return <><h1>Day close</h1><NeedBranch what="count and close its day" /></>
   const today = todayIST()
   const day = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.d ?? '') && searchParams.d! <= today ? searchParams.d! : today
   const sb = supabaseServer()

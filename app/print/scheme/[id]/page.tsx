@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { requireStaff } from '@/lib/staff'
 import { supabaseServer } from '@/lib/supabase-server'
+import { withBranch } from '@/lib/shop'
 import { rs, inWords } from '@/lib/money'
 import { METHOD_LABEL } from '@/lib/customers'
 import PrintBar from '../../PrintBar'
@@ -13,7 +14,9 @@ export default async function Print({ params }: { params: { id: string } }) {
   const sb = supabaseServer()
   const { data: p } = await sb.from('eb_scheme_payments').select('*, eb_schemes(id,scheme_no,plan_name,months,monthly_amount,eb_customers(name,phone))').eq('id', params.id).maybeSingle()
   if (!p) notFound()
-  const [{ data: shop }, { data: all }] = await Promise.all([sb.from('eb_shop').select('*').single(), sb.from('eb_scheme_payments').select('id,amount,instalments').eq('scheme_id', p.scheme_id).lte('id', p.id)])
+  const [{ data: shopRow }, { data: all }, { data: branch }] = await Promise.all([sb.from('eb_shop').select('*').single(), sb.from('eb_scheme_payments').select('id,amount,instalments').eq('scheme_id', p.scheme_id).lte('id', p.id),
+    p.branch_id ? sb.from('eb_branches').select('*').eq('id', p.branch_id).maybeSingle() : Promise.resolve({ data: null })])
+  const shop = withBranch(shopRow, branch)
   const paid = (all ?? []).reduce((a, x) => a + Number(x.amount), 0), count = (all ?? []).reduce((a, x) => a + x.instalments, 0)
   const s = p.eb_schemes
   const R = ({ k, v, b }: { k: string; v: string; b?: boolean }) => <div className="r" style={b ? { fontWeight: 700, fontSize: 14 } : {}}><span>{k}</span><span>{v}</span></div>

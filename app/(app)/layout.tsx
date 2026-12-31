@@ -4,20 +4,20 @@ import { loadRates } from '@/lib/rates'
 import { inr } from '@/lib/format'
 import Tabs from '@/components/Tabs'
 import SignOut from '@/components/SignOut'
-import ShopSwitch from '@/components/ShopSwitch'
-import { supabaseServer } from '@/lib/supabase-server'
+import BranchSwitch from '@/components/BranchSwitch'
+import { loadBranches } from '@/lib/branch'
 
 export const dynamic = 'force-dynamic'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff()
-  const [{ purities, todayRates }, { data: shops }] = await Promise.all([loadRates(0), supabaseServer().rpc('eb_my_shops')])
+  const [{ purities, todayRates }, br] = await Promise.all([loadRates(0), loadBranches()])
   const shown = purities.filter((p) => p.is_base || p.code === '22K')
   return (
     <>
       <header className="top">
         <Link href="/rates" className="logo"><i>e</i>Ease Bill</Link>
-        <ShopSwitch shops={shops ?? []} />
+        <BranchSwitch shopName={br.shopName} list={br.list} current={br.current} canAll={br.canAll} branchCount={br.branchCount} />
         <div className="chips num">
           {shown.map((p) => {
             const r = todayRates.find((x) => x.purity_id === p.id)

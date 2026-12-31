@@ -9,11 +9,17 @@ type Row = { id: number; at: string; user_name: string | null; action: string; d
 function describe(r: Row): string {
   const d = r.details as Record<string, any>
   switch (r.action) {
-    case 'rates.saved': return 'Set rates: ' + (d.changes ?? []).map((c: any) => `${c.purity} ${c.old == null ? '' : inr(Number(c.old)) + ' → '}${inr(Number(c.new))}`).join(', ')
+    case 'rates.saved': return (d.branch ? `Set ${d.branch}'s own rates: ` : 'Set rates: ') + (d.changes ?? []).map((c: any) => `${c.purity} ${c.old == null ? '' : inr(Number(c.old)) + ' → '}${inr(Number(c.new))}`).join(', ')
     case 'purity.added': return `Added purity ${d.code} (${d.metal}, ${d.fineness}%)`
     case 'owner.claimed': return 'Set up Ease Bill as owner'
     case 'shop.created': return `Created the shop ${d.shop_name}`
-    case 'staff.added': return `Added ${d.name} as ${d.role}`
+    case 'staff.added': return `Added ${d.name} as ${d.role}${d.all_branches ? ' (all branches)' : d.branch ? ` at ${d.branch}` : ''}`
+    case 'rates.branch_cleared': return `${d.branch} went back to the shop's rate`
+    case 'branch.added': return `Added the branch ${d.name}${d.bill_prefix ? ` (bills ${d.bill_prefix}/…)` : ''}`
+    case 'branch.changed': return `Changed the branch ${d.name}${d.active === false ? ' (closed)' : ''}`
+    case 'transfer.sent': return `Sent ${d.pieces} piece${d.pieces === 1 ? '' : 's'} (${Number(d.net_g).toFixed(3)} g) to ${d.to}`
+    case 'transfer.received': return `Received transfer TR-${String(d.transfer_no).padStart(4, '0')} from ${d.from} (${d.pieces} pieces)`
+    case 'transfer.cancelled': return `Cancelled transfer TR-${String(d.transfer_no).padStart(4, '0')}: ${d.reason}`
     case 'staff.disabled': return `Turned off ${d.name}`
     case 'staff.enabled': return `Turned on ${d.name}`
     case 'item.added': return `Added item name ${d.name}`
@@ -51,7 +57,7 @@ function describe(r: Row): string {
 
 export default async function ActivityPage() {
   await requireStaff(['owner', 'manager'])
-  const { data } = await supabaseServer().from('eb_activity_log').select('id,at,user_name,action,details').order('id', { ascending: false }).limit(200)
+  const { data } = await supabaseServer().from('eb_activity_log').select('id,at,user_name,action,details,eb_branches(name)').order('id', { ascending: false }).limit(200)
   return (
     <>
       <h1>Activity log</h1>
@@ -60,7 +66,7 @@ export default async function ActivityPage() {
         <table className="t num">
           <thead><tr><th style={{ width: 190 }}>When</th><th style={{ width: 160 }}>Who</th><th>What</th></tr></thead>
           <tbody>{((data ?? []) as Row[]).map((r) => (
-            <tr key={r.id}><td>{new Date(r.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td>{r.user_name ?? '—'}</td><td>{describe(r)}</td></tr>))}
+            <tr key={r.id}><td>{new Date(r.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td>{r.user_name ?? '—'}{(r as any).eb_branches?.name && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{(r as any).eb_branches.name}</div>}</td><td>{describe(r)}</td></tr>))}
             {!data?.length && <tr><td colSpan={3} style={{ color: 'var(--muted)' }}>Nothing yet.</td></tr>}</tbody>
         </table>
       </div>

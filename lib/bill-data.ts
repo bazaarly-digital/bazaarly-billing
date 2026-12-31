@@ -1,16 +1,18 @@
 import { supabaseServer } from './supabase-server'
 import type { DocData } from '@/components/InvoiceDoc'
 import { qrSvg, baseUrl } from './qr'
+import { withBranch } from './shop'
 
 export async function loadBill(id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null
   const sb = supabaseServer()
   const { data: bill } = await sb.from('eb_bills').select('*').eq('id', id).maybeSingle()
   if (!bill) return null
-  const [{ data: lines }, { data: pays }, { data: shop }] = await Promise.all([
+  const [{ data: lines }, { data: pays }, { data: shopRow }, { data: branch }] = await Promise.all([
     sb.from('eb_bill_lines').select('*').eq('bill_id', id).order('line_no'),
     sb.from('eb_bill_payments').select('*, eb_old_gold(voucher_no, eb_old_gold_lines(net_g,fine_g,purity,touch_pct)), eb_schemes(scheme_no)').eq('bill_id', id).order('id'),
-    sb.from('eb_shop').select('*').single()])
+    sb.from('eb_shop').select('*').single(), sb.from('eb_branches').select('*').eq('id', bill.branch_id).maybeSingle()])
+  const shop = withBranch(shopRow, branch)
   const doc: DocData = {
     kind: 'invoice', shop, no: bill.bill_no, date: bill.created_at, by: bill.created_by_name, deleted: bill.status === 'deleted' ? bill.delete_reason : null,
     customer: { name: bill.customer_name, phone: bill.customer_phone, address: bill.customer_address, gstin: bill.customer_gstin, pan: bill.customer_pan, state_code: bill.customer_state_code },

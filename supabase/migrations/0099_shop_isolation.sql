@@ -1,5 +1,5 @@
--- Ease Bill · S1: keep every shop's data apart (decision 107). Run this LAST, after every other
--- migration, and again whenever a migration adds a table or function. Safe to run more than once.
+-- Ease Bill · S1: keep every shop's data apart (decisions 107, 109). Its number makes it run LAST;
+-- run it again whenever a migration adds a table or function. Safe to run more than once.
 --
 -- How it works
 --  • Every eb_ table has shop_id. eb_shop_id() is the shop the signed-in login is working in.
@@ -7,9 +7,13 @@
 --  • Every change goes through a function. Those functions run as the role eb_api, which
 --    cannot get around row level security, so even a mistake inside a function can only ever
 --    read or change rows of the caller's own shop, and new rows are stamped with that shop.
---  • Only a few functions run as the database owner because they must look past one shop:
---    who is signed in, creating and switching shops, the server-only email lookup, and the
---    public bill link (which finds the bill's shop from its secret link).
+--  • Counter records (stock, bills, bill numbers, day close, cash out) are also fenced by BRANCH:
+--    functions only see and change the branch chosen in the top bar. Shared records (customers,
+--    points, schemes, dues, old gold vouchers, items, rates) are for the whole shop.
+--  • A few functions run as the database owner because they must look past one shop or one
+--    branch; each names the shop on every query: who is signed in and their branch, creating a
+--    shop, branches and staff, the server-only email lookup, the public bill link, dues across
+--    branches, tag numbers across branches, and stock transfers.
 
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'eb_api') then
@@ -30,14 +34,19 @@ do $$ declare t text; pol record; begin
     execute format('revoke insert, update, delete, truncate on public.%I from authenticated', t);
     execute format('grant select on public.%I to authenticated', t);
     execute format('grant all on public.%I to service_role', t);
-    if t = 'eb_user_shop' then
+    if t = 'eb_user_branch' then
       execute format('create policy eb_read on public.%I for select to authenticated using (user_id = (select public.eb_uid()))', t);
+    elsif t in ('eb_pieces','eb_bills','eb_bill_lines','eb_bill_payments','eb_bill_series','eb_day_closes','eb_cash_out') then
+      execute format('grant select, insert, update on public.%I to eb_api', t);
+      execute format('create policy eb_api_rw on public.%I for all to eb_api using (shop_id = (select public.eb_shop_id()) and branch_id = (select public.eb_branch_id())) with check (shop_id = (select public.eb_shop_id()) and branch_id = (select public.eb_branch_id()))', t);
+      execute format('create policy eb_read on public.%I for select to authenticated using (shop_id = (select public.eb_shop_id()) and (select public.eb_role()) is not null and (branch_id = (select public.eb_branch_id()) or ((select public.eb_branch_id()) is null and (select public.eb_all_branches()))))', t);
     elsif t = 'eb_shop' then
       execute format('grant select, update on public.%I to eb_api', t);
       execute format('create policy eb_api_rw on public.%I for all to eb_api using (id = (select public.eb_shop_id())) with check (id = (select public.eb_shop_id()))', t);
       execute format('create policy eb_read on public.%I for select to authenticated using (id = (select public.eb_shop_id()))', t);
     else
       execute format('grant select, insert, update on public.%I to eb_api', t);
+      if t = 'eb_daily_rates' then execute format('grant delete on public.%I to eb_api', t); end if;   -- a branch going back to the shop rate
       execute format('create policy eb_api_rw on public.%I for all to eb_api using (shop_id = (select public.eb_shop_id())) with check (shop_id = (select public.eb_shop_id()))', t);
       if t = 'eb_staff' then
         execute format('create policy eb_read on public.%I for select to authenticated using (shop_id = (select public.eb_shop_id()) and (user_id = (select public.eb_uid()) or (select public.eb_role()) = ''owner''))', t);
@@ -61,11 +70,15 @@ do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig, p.proname, p.prosecdef from pg_proc p
             where p.pronamespace = 'public'::regnamespace and p.proname like 'eb\_%' loop
     execute format('grant execute on function %s to eb_api', f.sig);
-    if f.prosecdef and f.proname not in ('eb_uid','eb_shop_id','eb_role','eb_staff_name','eb_create_shop','eb_my_shops',
-                                         'eb_set_shop','eb_user_id_by_email','eb_public_bill') then
+    if f.prosecdef and f.proname not in ('eb_uid','eb_shop_id','eb_role','eb_staff_name','eb_all_branches','eb_branch_id','eb_need_branch',
+        'eb_create_shop','eb_my_branches','eb_set_branch','eb_save_branch','eb_link_staff','eb_user_id_by_email','eb_public_bill',
+        'eb_dues_balance','eb_tag_taken','eb_send_transfer','eb_receive_transfer','eb_cancel_transfer') then
       execute format('alter function %s owner to eb_api', f.sig);
     end if;
   end loop;
 end $$;
-revoke all on function public.eb_link_staff(uuid,text,text), public.eb_set_staff_active(uuid,boolean) from public, anon;
-grant execute on function public.eb_link_staff(uuid,text,text), public.eb_set_staff_active(uuid,boolean) to authenticated;
+revoke all on function public.eb_set_staff_active(uuid,boolean) from public, anon;
+grant execute on function public.eb_set_staff_active(uuid,boolean) to authenticated;
+-- the view runs as its owner and limits itself to the reader's shop
+revoke all on public.eb_customer_summary from anon;
+grant select on public.eb_customer_summary to authenticated;

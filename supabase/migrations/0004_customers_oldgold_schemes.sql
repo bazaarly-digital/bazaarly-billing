@@ -54,6 +54,7 @@ create index if not exists eb_points_cust on public.eb_points(customer_id);
 
 create table if not exists public.eb_due_payments (
   shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
+  branch_id   uuid default public.eb_branch_id() references public.eb_branches(id),   -- the branch where it happened
   id          bigserial primary key,
   customer_id uuid not null references public.eb_customers(id) on delete restrict,
   amount      numeric(14,2) not null check (amount > 0),
@@ -70,6 +71,7 @@ create index if not exists eb_bills_cust on public.eb_bills(customer_id);
 -- ── Old gold vouchers ───────────────────────────────────────────────
 create table if not exists public.eb_old_gold (
   shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
+  branch_id   uuid default public.eb_branch_id() references public.eb_branches(id),   -- the branch where it happened
   id            uuid primary key default gen_random_uuid(),
   voucher_no    text not null,
   customer_id   uuid not null references public.eb_customers(id) on delete restrict,
@@ -104,6 +106,7 @@ create table if not exists public.eb_old_gold_lines (
 );
 create table if not exists public.eb_old_gold_payouts (
   shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
+  branch_id   uuid default public.eb_branch_id() references public.eb_branches(id),   -- the branch where it happened
   id         bigserial primary key,
   voucher_id uuid not null references public.eb_old_gold(id) on delete restrict,
   amount     numeric(14,2) not null check (amount > 0),
@@ -146,6 +149,7 @@ create table if not exists public.eb_schemes (
 );
 create table if not exists public.eb_scheme_payments (
   shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
+  branch_id   uuid default public.eb_branch_id() references public.eb_branches(id),   -- the branch where it happened
   id          bigserial primary key,
   scheme_id   uuid not null references public.eb_schemes(id) on delete restrict,
   instalments int not null check (instalments > 0),
@@ -175,18 +179,22 @@ create or replace function public.eb_points_balance(p_customer uuid) returns int
 language sql stable security definer set search_path = public as $$
   select coalesce(sum(change), 0)::int from public.eb_points where customer_id = p_customer $$;
 
+-- Dues are for the whole shop: given at one branch, collected at any. Runs as the database owner
+-- (bills of every branch), so it names the shop itself.
 create or replace function public.eb_dues_balance(p_customer uuid) returns numeric
 language sql stable security definer set search_path = public as $$
   select coalesce((select sum(p.amount) from public.eb_bill_payments p join public.eb_bills b on b.id = p.bill_id
-                    where b.customer_id = p_customer and b.status = 'completed' and p.method = 'dues'), 0)
-       - coalesce((select sum(amount) from public.eb_due_payments where customer_id = p_customer), 0) $$;
+                    where b.shop_id = public.eb_shop_id() and b.customer_id = p_customer and b.status = 'completed' and p.method = 'dues'), 0)
+       - coalesce((select sum(amount) from public.eb_due_payments where shop_id = public.eb_shop_id() and customer_id = p_customer), 0) $$;
 
 create or replace function public.eb_scheme_paid(p_scheme uuid, out paid numeric, out count int)
 language sql stable security definer set search_path = public as $$
   select coalesce(sum(amount), 0), coalesce(sum(instalments), 0)::int from public.eb_scheme_payments where scheme_id = p_scheme $$;
 
--- One row per customer with the figures the screens need (runs with the reader's rights)
-create or replace view public.eb_customer_summary with (security_invoker = true) as
+-- One row per customer with the figures the screens need, across every branch of the shop.
+-- Runs as the database owner, so it is limited to the reader's shop here.
+drop view if exists public.eb_customer_summary;
+create view public.eb_customer_summary as
 select c.*,
   (select count(*) from public.eb_bills b where b.customer_id = c.id and b.status = 'completed')::int as visits,
   (select coalesce(sum(total), 0) from public.eb_bills b where b.customer_id = c.id and b.status = 'completed' and b.bill_date > current_date - 365) as spent_12m,
@@ -197,7 +205,8 @@ select c.*,
              where b.customer_id = c.id and b.status = 'completed' and p.method = 'dues'), 0)
    - coalesce((select sum(amount) from public.eb_due_payments d where d.customer_id = c.id), 0) as dues,
   (select coalesce(sum(value - used - paid_out), 0) from public.eb_old_gold o where o.customer_id = c.id and o.status = 'open') as old_gold_open
-from public.eb_customers c;
+from public.eb_customers c
+where c.shop_id = public.eb_shop_id() and public.eb_role() is not null;
 
 -- ── Customers: save ─────────────────────────────────────────────────
 -- Used by the bill and the old gold / scheme forms. Fills in what is given, keeps what is not.
@@ -269,6 +278,7 @@ create or replace function public.eb_collect_dues(p_customer uuid, p_amount nume
 language plpgsql security definer set search_path = public as $$
 declare v_due numeric; v_id bigint;
 begin
+  perform public.eb_need_branch();
   if public.eb_role() is null then raise exception 'Please sign in as Ease Bill staff'; end if;
   perform 1 from public.eb_customers where id = p_customer for update;
   if not found then raise exception 'Customer not found'; end if;
@@ -296,8 +306,7 @@ declare
   v_sum numeric := 0; v_fsum numeric := 0; v_nsum numeric := 0; v_after numeric; v_final numeric;
 begin
   if public.eb_role() is null then raise exception 'Please sign in as Ease Bill staff'; end if;
-  select r.rate_per_g, pu.code into v_rate, v_pur from public.eb_purities pu
-    left join public.eb_daily_rates r on r.purity_id = pu.id and r.rate_date = public.eb_today()
+  select public.eb_rate(pu.id), pu.code into v_rate, v_pur from public.eb_purities pu
    where pu.metal = v_metal and pu.is_base and pu.active order by pu.sort limit 1;
   if v_pur is null then raise exception 'No pure % purity is set up', v_metal; end if;
   if v_rate is null then raise exception 'Today''s % rate is not set. Set it on the Today''s rates page first.', v_pur; end if;
@@ -331,6 +340,7 @@ language plpgsql security definer set search_path = public as $$
 declare v jsonb := public.eb_value_old_gold(p); v_cust uuid; v_val numeric; v_agreed numeric := nullif(p->>'agreed_value', '')::numeric;
   v_no text; v_id uuid; l jsonb;
 begin
+  perform public.eb_need_branch();
   if public.eb_j_text(p, 'name') is null then raise exception 'Enter the customer''s name'; end if;
   v_cust := public.eb_customer_upsert(p->>'phone', p->>'name');
   v_val := coalesce(round(v_agreed, 2), (v->>'computed_value')::numeric);
@@ -357,6 +367,7 @@ create or replace function public.eb_old_gold_payout(p_id uuid, p_amount numeric
 language plpgsql security definer set search_path = public as $$
 declare v public.eb_old_gold; v_left numeric;
 begin
+  perform public.eb_need_branch();
   if coalesce(public.eb_role(), '') not in ('owner','manager') then raise exception 'Only the owner or a manager can pay out old gold'; end if;
   select * into v from public.eb_old_gold where id = p_id for update;
   if v.id is null or v.status <> 'open' then raise exception 'Voucher not found or not open'; end if;
@@ -431,6 +442,7 @@ create or replace function public.eb_pay_scheme(p_id uuid, p_instalments int, p_
 language plpgsql security definer set search_path = public as $$
 declare s public.eb_schemes; v_cnt int; v_amt numeric; v_pid bigint;
 begin
+  perform public.eb_need_branch();
   if public.eb_role() is null then raise exception 'Please sign in as Ease Bill staff'; end if;
   if p_method not in ('cash','upi','card') then raise exception 'Payment must be cash, UPI or card'; end if;
   select * into s from public.eb_schemes where id = p_id for update;
@@ -452,6 +464,7 @@ create or replace function public.eb_join_scheme(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare pl public.eb_scheme_plans; v_cust uuid; v_id uuid; v_no text; v_pid bigint;
 begin
+  perform public.eb_need_branch();
   if public.eb_role() is null then raise exception 'Please sign in as Ease Bill staff'; end if;
   if public.eb_j_text(p, 'name') is null then raise exception 'Enter the customer''s name'; end if;
   select * into pl from public.eb_scheme_plans where id = nullif(p->>'plan_id', '')::uuid;
@@ -491,7 +504,9 @@ declare
   v_cust uuid; v_og public.eb_old_gold; v_sc public.eb_schemes; v_sp record; v_pts int; v_pts_used int := 0; v_pts_amt numeric := 0; v_earn int := 0;
   v_pays jsonb := '[]'::jsonb;
 begin
+  perform public.eb_need_branch();
   select * into v_shop from public.eb_shop where id = public.eb_shop_id();
+  v_shop := public.eb_apply_branch(v_shop);
   if v_shop.shop_name is null or v_shop.gstin is null or v_shop.state_code is null then
     raise exception 'Fill in the shop name, GSTIN and state in Settings before the first bill';
   end if;

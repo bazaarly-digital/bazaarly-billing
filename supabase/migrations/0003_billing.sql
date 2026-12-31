@@ -14,12 +14,28 @@ alter table public.eb_shop add column if not exists terms text;
 alter table public.eb_shop add column if not exists bill_prefix text not null default 'GST' check (bill_prefix ~ '^[A-Z]{1,6}$');
 alter table public.eb_shop add column if not exists cashier_discount_limit numeric(12,2) not null default 0 check (cashier_discount_limit >= 0);
 
--- ── Bill number series, one per financial year (April–March) ────────
+-- The shop's details as printed by the current branch: the branch's address, phone, GSTIN,
+-- state and bill prefix where it has its own, otherwise the shop's.
+create or replace function public.eb_apply_branch(s public.eb_shop) returns public.eb_shop
+language plpgsql stable security definer set search_path = public as $$
+declare b public.eb_branches;
+begin
+  select * into b from public.eb_branches where id = public.eb_branch_id() and shop_id = s.id;
+  if b.id is not null then
+    s.address := coalesce(b.address, s.address); s.phone := coalesce(b.phone, s.phone);
+    s.gstin := coalesce(b.gstin, s.gstin); s.state_name := coalesce(b.state_name, s.state_name);
+    s.state_code := coalesce(b.state_code, s.state_code); s.bill_prefix := coalesce(b.bill_prefix, s.bill_prefix);
+  end if;
+  return s;
+end $$;
+
+-- ── Bill number series, one per branch per financial year (April–March)
 create table if not exists public.eb_bill_series (
   shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
+  branch_id   uuid not null default public.eb_branch_id() references public.eb_branches(id),  -- each branch has its own series
   fy      text not null check (fy ~ '^[0-9]{4}$'),   -- '2627' = Apr 2026 – Mar 2027
   next_no int not null default 1 check (next_no > 0),
-  primary key (shop_id, fy)
+  primary key (shop_id, branch_id, fy)
 );
 
 create or replace function public.eb_fy(d date) returns text
@@ -32,6 +48,7 @@ $$;
 -- ── Bills ───────────────────────────────────────────────────────────
 create table if not exists public.eb_bills (
   shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
+  branch_id   uuid not null default public.eb_branch_id() references public.eb_branches(id),
   id            uuid primary key default gen_random_uuid(),
   bill_no       text not null,
   fy            text not null,
@@ -53,13 +70,14 @@ create table if not exists public.eb_bills (
   rates       jsonb not null default '{}'::jsonb,      -- the day's rates used, for reprints
   status      text not null default 'completed' check (status in ('completed','deleted')),
   delete_reason text, deleted_by_name text, deleted_at timestamptz,
-  unique (shop_id, fy, seq),
+  unique (shop_id, branch_id, fy, seq),
   unique (shop_id, bill_no)
 );
-create index if not exists eb_bills_date on public.eb_bills(shop_id, bill_date);
+create index if not exists eb_bills_date on public.eb_bills(shop_id, branch_id, bill_date);
 
 create table if not exists public.eb_bill_lines (
   shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
+  branch_id   uuid not null default public.eb_branch_id() references public.eb_branches(id),
   id          bigserial primary key,
   bill_id     uuid not null references public.eb_bills(id) on delete restrict,
   line_no     int not null,
@@ -78,6 +96,7 @@ create table if not exists public.eb_bill_lines (
 
 create table if not exists public.eb_bill_payments (
   shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
+  branch_id   uuid not null default public.eb_branch_id() references public.eb_branches(id),
   id       bigserial primary key,
   bill_id  uuid not null references public.eb_bills(id) on delete restrict,
   method   text not null check (method in ('cash','upi','card')),
@@ -106,6 +125,7 @@ declare
 begin
   if v_role is null then raise exception 'Please sign in as Ease Bill staff'; end if;
   select * into v_shop from public.eb_shop where id = public.eb_shop_id();
+  v_shop := public.eb_apply_branch(v_shop);
   if jsonb_typeof(p->'lines') <> 'array' or jsonb_array_length(p->'lines') = 0 then raise exception 'Add at least one piece'; end if;
   if v_disc < 0 then raise exception 'Discount cannot be negative'; end if;
   v_inter := v_cust_state is not null and v_shop.state_code is not null and v_cust_state <> v_shop.state_code;
@@ -124,7 +144,7 @@ begin
     if v_piece.status <> 'in_stock' then raise exception 'Tag % is not in stock (%)', v_piece.tag, replace(v_piece.status, '_', ' '); end if;
 
     if v_piece.pricing = 'weight' then
-      select rate_per_g into v_rate from public.eb_daily_rates where rate_date = public.eb_today() and purity_id = v_piece.pur_id;
+      v_rate := public.eb_rate(v_piece.pur_id);   -- the branch's own rate today, else the shop's
       if v_rate is null then v_missing := v_missing || v_piece.purity_code; continue; end if;
       v_rates := v_rates || jsonb_build_object(v_piece.purity_code, v_rate);
       -- VA / making may be changed on the bill by the owner or a manager only
@@ -215,7 +235,9 @@ declare
   v_name text := nullif(trim(c->>'name'), ''); v_phone text := nullif(regexp_replace(coalesce(c->>'phone',''), '\D', '', 'g'), '');
   v_pan text := upper(nullif(trim(c->>'pan'), '')); v_gstin text := upper(nullif(trim(c->>'gstin'), ''));
 begin
+  perform public.eb_need_branch();
   select * into v_shop from public.eb_shop where id = public.eb_shop_id();
+  v_shop := public.eb_apply_branch(v_shop);
   if v_shop.shop_name is null or v_shop.gstin is null or v_shop.state_code is null then
     raise exception 'Fill in the shop name, GSTIN and state in Settings before the first bill';
   end if;
@@ -325,11 +347,12 @@ language plpgsql security definer set search_path = public as $$
 declare v_fy text := public.eb_fy(public.eb_today()); v_cur int;
 begin
   if public.eb_role() is distinct from 'owner' then raise exception 'Only the owner can change bill numbers'; end if;
+  perform public.eb_need_branch();   -- the series of the branch chosen in the top bar
   insert into public.eb_bill_series(fy) values (v_fy) on conflict do nothing;
   select next_no into v_cur from public.eb_bill_series where fy = v_fy for update;
   if p_next < v_cur then raise exception 'The next bill number can only move forward (it is % now)', v_cur; end if;
   update public.eb_bill_series set next_no = p_next where fy = v_fy;
-  perform public.eb_log('bill_no.set', jsonb_build_object('fy', v_fy, 'old', v_cur, 'new', p_next));
+  perform public.eb_log('bill_no.set', jsonb_build_object('fy', v_fy, 'old', v_cur, 'new', p_next, 'branch', (select name from public.eb_branches where id = public.eb_branch_id())));
 end $$;
 
 -- ── Row level security ──────────────────────────────────────────────

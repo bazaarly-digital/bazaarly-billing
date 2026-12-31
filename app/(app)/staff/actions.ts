@@ -16,6 +16,8 @@ export async function addStaff(_: ActionResult | null, form: FormData): Promise<
   const email = String(form.get('email') ?? '').trim().toLowerCase()
   const password = String(form.get('password') ?? '')
   const role = String(form.get('role') ?? '') as Role
+  const branch = String(form.get('branch_id') ?? '') || null
+  const all = form.get('all_branches') === 'on'
   if (!name || name.length > 60) return { ok: false, text: 'Enter a name (up to 60 letters).' }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, text: 'Enter a valid email.' }
   if (password.length < 8) return { ok: false, text: 'The temporary password must be at least 8 characters.' }
@@ -33,7 +35,7 @@ export async function addStaff(_: ActionResult | null, form: FormData): Promise<
   } else userId = created.data.user?.id
   if (!userId) return { ok: false, text: 'Could not create the login.' }
 
-  const { error } = await supabaseServer().rpc('eb_link_staff', { p_user: userId, p_name: name, p_role: role })
+  const { error } = await supabaseServer().rpc('eb_link_staff', { p_user: userId, p_name: name, p_role: role, p_branch: branch, p_all: all })
   if (error) return { ok: false, text: error.message }
   revalidatePath('/staff')
   return { ok: true, text: existed ? `${name} already had a login; it now works in this shop as ${role}. Their password is unchanged.` : `${name} added as ${role}. Give them the temporary password in person.` }

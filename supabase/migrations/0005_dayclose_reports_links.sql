@@ -31,6 +31,8 @@ begin
   if b.id is null then return null; end if;
   select * into s from public.eb_shop where id = b.shop_id;
   if not s.bill_link_on then return null; end if;
+  select coalesce(br.address, s.address), coalesce(br.phone, s.phone), coalesce(br.gstin, s.gstin), coalesce(br.state_code, s.state_code)
+    into s.address, s.phone, s.gstin, s.state_code from public.eb_branches br where br.id = b.branch_id;
   return jsonb_build_object(
     'shop', jsonb_build_object('shop_name', s.shop_name, 'address', s.address, 'phone', s.phone, 'gstin', s.gstin, 'state_code', s.state_code, 'terms', s.terms),
     'bill', jsonb_build_object('bill_no', b.bill_no, 'created_at', b.created_at, 'status', b.status, 'customer_name', b.customer_name,
@@ -55,6 +57,7 @@ grant execute on function public.eb_set_bill_link(uuid, boolean) to authenticate
 -- ── Cash taken out of the drawer ────────────────────────────────────
 create table if not exists public.eb_cash_out (
   shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
+  branch_id   uuid not null default public.eb_branch_id() references public.eb_branches(id),
   id          bigserial primary key,
   cash_date   date not null default public.eb_today(),
   amount      numeric(12,2) not null check (amount > 0),
@@ -64,11 +67,12 @@ create table if not exists public.eb_cash_out (
   cancelled_reason text,
   cancelled_by_name text
 );
-create index if not exists eb_cash_out_date on public.eb_cash_out(shop_id, cash_date);
+create index if not exists eb_cash_out_date on public.eb_cash_out(shop_id, branch_id, cash_date);
 
 -- ── Day close ───────────────────────────────────────────────────────
 create table if not exists public.eb_day_closes (
   shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
+  branch_id   uuid not null default public.eb_branch_id() references public.eb_branches(id),
   id            bigserial primary key,
   close_date    date not null,
   summary       jsonb not null,          -- the day's figures at the moment of closing
@@ -85,13 +89,14 @@ create table if not exists public.eb_day_closes (
   reopened_by_name text,
   reopened_at   timestamptz
 );
-create unique index if not exists eb_day_closes_one_live on public.eb_day_closes(shop_id, close_date) where not reopened;
+create unique index if not exists eb_day_closes_one_live on public.eb_day_closes(shop_id, branch_id, close_date) where not reopened;
 
 create or replace function public.eb_add_cash_out(p_amount numeric, p_reason text) returns bigint
 language plpgsql security definer set search_path = public as $$
 declare v bigint;
 begin
   if public.eb_role() is null then raise exception 'Please sign in as Ease Bill staff'; end if;
+  perform public.eb_need_branch();
   if coalesce(p_amount, 0) <= 0 then raise exception 'Enter the amount'; end if;
   if length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'Say what the cash was for'; end if;
   if exists (select 1 from public.eb_day_closes where close_date = public.eb_today() and not reopened) then
@@ -125,6 +130,7 @@ declare
   v_dues_coll jsonb; v_scheme_coll jsonb; v_og_bought jsonb; v_first text; v_last text;
 begin
   if public.eb_role() is null then raise exception 'Please sign in as Ease Bill staff'; end if;
+  perform public.eb_need_branch();
   -- Opening cash = what was left in the drawer at the last close before this day
   select left_in_drawer, close_date into v_open, v_open_from from public.eb_day_closes where close_date < p_date and not reopened order by close_date desc limit 1;
   v_open := coalesce(v_open, 0);
@@ -139,16 +145,16 @@ begin
      where b.bill_date = p_date and b.status = 'completed' group by p.method) x;
   v_cash_bills := coalesce((v_pay->>'cash')::numeric, 0);
   select coalesce(jsonb_object_agg(method, amt), '{}') into v_dues_coll from (
-    select method, sum(amount) amt from public.eb_due_payments where (at at time zone 'Asia/Kolkata')::date = p_date group by method) x;
+    select method, sum(amount) amt from public.eb_due_payments where branch_id = public.eb_branch_id() and (at at time zone 'Asia/Kolkata')::date = p_date group by method) x;
   select coalesce(jsonb_object_agg(method, amt), '{}') into v_scheme_coll from (
-    select method, sum(amount) amt from public.eb_scheme_payments where (paid_at at time zone 'Asia/Kolkata')::date = p_date group by method) x;
+    select method, sum(amount) amt from public.eb_scheme_payments where branch_id = public.eb_branch_id() and (paid_at at time zone 'Asia/Kolkata')::date = p_date group by method) x;
   v_dues_cash := coalesce((v_dues_coll->>'cash')::numeric, 0);
   v_scheme_cash := coalesce((v_scheme_coll->>'cash')::numeric, 0);
-  select coalesce(sum(amount), 0) into v_og_cash from public.eb_old_gold_payouts where method = 'cash' and (at at time zone 'Asia/Kolkata')::date = p_date;
+  select coalesce(sum(amount), 0) into v_og_cash from public.eb_old_gold_payouts where branch_id = public.eb_branch_id() and method = 'cash' and (at at time zone 'Asia/Kolkata')::date = p_date;
   select coalesce(sum(amount), 0) into v_out from public.eb_cash_out where cash_date = p_date and cancelled_reason is null;
   select jsonb_build_object('vouchers', count(*), 'fine_g', coalesce(sum(l.fine), 0), 'value', coalesce(sum(o.value), 0)) into v_og_bought
     from public.eb_old_gold o left join lateral (select sum(fine_g) fine from public.eb_old_gold_lines where voucher_id = o.id) l on true
-   where (o.created_at at time zone 'Asia/Kolkata')::date = p_date and o.status <> 'cancelled';
+   where o.branch_id = public.eb_branch_id() and (o.created_at at time zone 'Asia/Kolkata')::date = p_date and o.status <> 'cancelled';
   v_expected := v_open + v_cash_bills + v_dues_cash + v_scheme_cash - v_og_cash - v_out;
   return jsonb_build_object('date', p_date, 'opening', v_open, 'opening_from', v_open_from,
     'bills', v_bills, 'deleted', v_deleted, 'sales', v_sales, 'taxable', v_taxable, 'gst', v_gst, 'discount', v_disc,
@@ -165,6 +171,7 @@ declare v_date date := coalesce(nullif(p->>'date', '')::date, public.eb_today())
   v_left numeric; v_diff numeric; v_id bigint;
 begin
   if public.eb_role() is null then raise exception 'Please sign in as Ease Bill staff'; end if;
+  perform public.eb_need_branch();
   if v_date > public.eb_today() then raise exception 'You cannot close a day that has not happened yet'; end if;
   if exists (select 1 from public.eb_day_closes where close_date = v_date and not reopened) then
     raise exception '% is already closed. Ask the owner or a manager to reopen it.', to_char(v_date, 'DD Mon YYYY');
@@ -202,6 +209,7 @@ language plpgsql security definer set search_path = public as $$
 declare v bigint;
 begin
   if coalesce(public.eb_role(), '') not in ('owner','manager') then raise exception 'Only the owner or a manager can reopen a day'; end if;
+  perform public.eb_need_branch();
   if length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'Give a reason'; end if;
   update public.eb_day_closes set reopened = true, reopen_reason = trim(p_reason), reopened_by_name = public.eb_staff_name(), reopened_at = now()
    where close_date = p_date and not reopened returning id into v;
