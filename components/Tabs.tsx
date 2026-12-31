@@ -9,6 +9,8 @@ const TABS: { href: string; label: string; roles?: Role[]; soon?: boolean }[] = 
   { href: '/customers', label: 'Customers' },
   { href: '/old-gold', label: 'Old gold' },
   { href: '/schemes', label: 'Schemes' },
+  { href: '/day-close', label: 'Day close' },
+  { href: '/reports', label: 'Reports', roles: ['owner', 'manager'] },
   { href: '/rates', label: "Today's rates" },
   { href: '/stock', label: 'Stock' },
   { href: '/staff', label: 'Staff', roles: ['owner'] },

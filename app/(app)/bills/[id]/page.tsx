@@ -4,6 +4,8 @@ import { requireStaff } from '@/lib/staff'
 import { loadBill } from '@/lib/bill-data'
 import { rs } from '@/lib/money'
 import DeleteBill from './DeleteBill'
+import BillLink from './BillLink'
+import { qrSvg } from '@/lib/qr'
 import { payLabel } from '@/components/InvoiceDoc'
 
 export const dynamic = 'force-dynamic'
@@ -40,6 +42,7 @@ export default async function BillView({ params }: { params: { id: string } }) {
           <tr><td style={{ color: 'var(--muted)' }}>Paid</td><td style={{ textAlign: 'right', color: 'var(--muted)' }}>{pays.map((p) => `${payLabel(p)} ₹${rs(p.amount)}`).join(' + ')}</td></tr>
         </tbody></table></div>
       </div>
+      {b.shop?.bill_link_on && <BillLink id={bill.id} link={b.link} qr={b.link ? qrSvg(b.link, 110) : ''} off={bill.share_off} canChange={staff.role !== 'cashier'} />}
       {bill.status === 'completed' && staff.role !== 'cashier' && <DeleteBill id={bill.id} no={bill.bill_no} total={Number(bill.total)} />}
     </>
   )

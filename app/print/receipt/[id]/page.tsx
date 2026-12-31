@@ -4,6 +4,7 @@ import { loadBill } from '@/lib/bill-data'
 import { rs, inWords } from '@/lib/money'
 import PrintBar from '../../PrintBar'
 import { payLabel } from '@/components/InvoiceDoc'
+import { qrSvg } from '@/lib/qr'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,6 +48,7 @@ export default async function Receipt({ params }: { params: { id: string } }) {
         {pays.map((p) => <R key={p.id} k={payLabel(p)} v={rs(p.amount)} />)}
         {Number(bill.points_earned) > 0 && <div>Points earned: {bill.points_earned}</div>}
         {pays.filter((p) => p.method === 'cash' && Number(p.received) > Number(p.amount)).map((p) => <R key={'c' + p.id} k="Change" v={rs(Number(p.received) - Number(p.amount))} />)}
+        {b.link && <><hr /><div className="c"><div style={{ display: 'inline-block' }} dangerouslySetInnerHTML={{ __html: qrSvg(b.link, 90) }} /><div style={{ fontSize: 9.5 }}>Scan to see this bill on your phone</div></div></>}
         <hr /><div className="c">Thank you! Visit again.</div><div className="c" style={{ fontSize: 9, color: '#555' }}>Ease Bill by Bazaarly</div>
       </div>
     </>

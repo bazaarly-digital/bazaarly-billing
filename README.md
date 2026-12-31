@@ -11,7 +11,7 @@ Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It u
 | 2 | Item names and pieces (tag, weights, VA, making, HUID), barcode tags, stock list | **built, on branch `step-2-stock`** |
 | 3 | Billing, payments, bill numbers, thermal receipt, A4 invoice, estimate, held bills, Settings, delete a bill with a reason | **built, on branch `step-3-billing`** |
 | 4 | Customers, loyalty points and tiers, dues (khata), old gold vouchers, gold savings schemes | **built, on branch `step-4-customers`** |
-| 5 | Day close, reports | |
+| 5 | Day close with cash count and cash out, reports (day, month, GST, items, stock) with Excel download, customer bill link | **built, on branch `step-5-dayclose`** |
 | 6 | Importer for the SuprBill backup file | |
 
 ## Set up for a shop
@@ -44,6 +44,10 @@ Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It u
 | Scheme plans | ✓ | | |
 | Join a scheme, take instalments | ✓ | ✓ | ✓ |
 | Close a scheme early (no bonus) | ✓ | ✓ | |
+| Note cash out, count the drawer and close the day | ✓ | ✓ | ✓ |
+| Reopen a closed day, cancel a cash-out entry | ✓ | ✓ | |
+| Reports and Excel downloads | ✓ | ✓ | |
+| Turn a bill's customer link off or on | ✓ | ✓ | |
 
 These rules are enforced in the database, not only on screen. Nobody can change or delete the activity log, not even the server key.
 
@@ -65,6 +69,13 @@ These rules are enforced in the database, not only on screen. Nobody can change 
 - **Dues:** part of a bill can be left as dues by the owner or a manager (name and mobile needed). Any staff can take a dues payment.
 - Deleting a bill gives back old gold, scheme money and points, and cancels its dues. A bill whose dues were partly paid cannot be deleted until that money is returned.
 - Money records (payments, points, old gold, schemes, dues) can never be deleted, not even with the server key.
+
+## Day close, reports and bill links (step 5)
+- **Should be in the drawer** = cash left in the drawer at the last close + cash from bills + cash dues and scheme instalments − old gold paid out in cash − cash out.
+- Count by notes (₹500 … ₹10) and coins. A shortage or excess needs a note and goes to the activity log. Choose how much stays in the drawer for tomorrow; the rest goes to the locker or bank.
+- Once a day is closed nobody can add cash out for it. The owner or a manager can reopen it and close again; the first close stays on record.
+- Reports: day-wise, month-wise, GST summary (HSN, B2B bills, documents issued), item-wise sales, stock in hand. Each has quick dates, Download for Excel (CSV) and Print.
+- **Customer bill link:** each bill has a secret 64-character link (QR on the receipt and invoice). It shows only that invoice; the mobile is partly hidden and PAN and address are never sent. The owner can switch links off for the whole shop in Settings, and the owner or a manager can switch off one bill's link.
 
 ## Barcode tags
 Tags print at 95 × 15 mm (jewellery tail tags, TSC printer). The first ~60 mm holds a Code 128 barcode of the tag number, the item name, purity, gross and net weight and HUID; the rest is the tail. Check the layout on the shop's own label roll before the first big print.

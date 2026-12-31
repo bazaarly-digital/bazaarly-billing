@@ -8,6 +8,7 @@ export default function SettingsForm({ shop, fy, nextNo }: { shop: any; fy: stri
   const router = useRouter()
   const [f, setF] = useState<Record<string, string>>(Object.fromEntries(['shop_name', 'address', 'phone', 'gstin', 'pan', 'state_code', 'upi_id', 'terms', 'bill_prefix', 'cashier_discount_limit', 'og_deduction_pct', 'points_per_100', 'point_value', 'points_min_redeem'].map((k) => [k, shop?.[k] == null ? '' : String(shop[k])])))
   const [next, setNext] = useState(String(nextNo))
+  const [linkOn, setLinkOn] = useState<boolean>(shop?.bill_link_on ?? true)
   const [tiers, setTiers] = useState<{ name: string; min_spend: string }[]>((shop?.tiers ?? []).map((t: any) => ({ name: t.name, min_spend: String(t.min_spend) })))
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const set = (k: string, v: string) => setF({ ...f, [k]: v })
@@ -17,7 +18,7 @@ export default function SettingsForm({ shop, fy, nextNo }: { shop: any; fy: stri
     const st = INDIAN_STATES.find(([c]) => c === f.state_code)
     if (f.gstin && st && f.gstin.slice(0, 2) !== st[0]) { setMsg({ ok: false, text: `The GSTIN starts with ${f.gstin.slice(0, 2)} but the state code is ${st[0]}. Check both.` }); return }
     const sb = supabaseBrowser()
-    const { error } = await sb.rpc('eb_save_shop', { p: { ...f, state_name: st?.[1] ?? '', tiers: tiers.filter((t) => t.name.trim()).map((t) => ({ name: t.name.trim(), min_spend: Number(t.min_spend || 0) })) } })
+    const { error } = await sb.rpc('eb_save_shop', { p: { ...f, state_name: st?.[1] ?? '', bill_link_on: linkOn, tiers: tiers.filter((t) => t.name.trim()).map((t) => ({ name: t.name.trim(), min_spend: Number(t.min_spend || 0) })) } })
     if (error) {
       const m = error.message
       setMsg({ ok: false, text: m.includes('gstin_check') ? 'GSTIN must be 15 characters, starting with the 2-digit state code.' : m.includes('pan_check') ? 'PAN must look like ABCDE1234F.' : m.includes('upi_id_check') ? 'UPI ID must look like name@bank.' : m.includes('bill_prefix') ? 'Bill prefix must be 1 to 6 letters.' : m })
@@ -66,6 +67,11 @@ export default function SettingsForm({ shop, fy, nextNo }: { shop: any; fy: stri
         <b>Discounts</b>
         <div style={{ maxWidth: 280 }}>{inp('cashier_discount_limit', 'Most a cashier can give on one bill (₹)', '0')}</div>
         <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 8 }}>The owner and managers can give any discount. Every discount shows in the activity log.</p>
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <b>Customer bill link</b>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}><input type="checkbox" checked={linkOn} onChange={(e) => setLinkOn(e.target.checked)} /> Print a QR on receipts and invoices so customers can see their bill on their phone</label>
+        <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 6 }}>Each bill has its own secret link that shows only that bill. Turning this off stops every link at once.</p>
       </div>
       <div className="card" style={{ marginTop: 14 }}>
         <b>Old gold</b>

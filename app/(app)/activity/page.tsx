@@ -38,6 +38,12 @@ function describe(r: Row): string {
     case 'scheme.paid': return `Scheme ${d.scheme_no}: ${d.instalments} instalment(s), ₹${Number(d.amount).toLocaleString('en-IN')} by ${d.method}`
     case 'scheme.ready': return `Scheme ${d.scheme_no} fully paid, ready to use`
     case 'scheme.closed_early': return `Scheme ${d.scheme_no} closed early: ${d.reason}`
+    case 'cash.out': return `Cash out ₹${Number(d.amount).toLocaleString('en-IN')}: ${d.reason}`
+    case 'cash.out_cancelled': return `Cancelled cash out ₹${Number(d.amount).toLocaleString('en-IN')}: ${d.reason}`
+    case 'day.closed': return `Closed ${d.date}: counted ₹${Number(d.counted).toLocaleString('en-IN')}, ${Number(d.difference) === 0 ? 'matches' : `${Number(d.difference) < 0 ? 'short' : 'over'} ₹${Math.abs(Number(d.difference)).toLocaleString('en-IN')}`}${d.note ? ` (${d.note})` : ''}`
+    case 'day.reopened': return `Reopened ${d.date}: ${d.reason}`
+    case 'bill.link_off': return `Turned off the customer link for bill ${d.bill_no}`
+    case 'bill.link_on': return `Turned on the customer link for bill ${d.bill_no}`
     default: return r.action
   }
 }

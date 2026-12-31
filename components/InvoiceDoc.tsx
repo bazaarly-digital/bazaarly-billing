@@ -14,6 +14,7 @@ export type DocData = {
   shop: { shop_name: string; address?: string | null; phone?: string | null; gstin?: string | null; pan?: string | null; state_code?: string | null; terms?: string | null; upi_id?: string | null }
   no?: string; date: string; by?: string | null; deleted?: string | null
   customer: { name?: string | null; phone?: string | null; address?: string | null; gstin?: string | null; pan?: string | null; state_code?: string | null }
+  qr?: string
   lines: any[]; t: any; payments: { method: string; amount: number; received?: number | null; ref?: string | null; voucher_no?: string; og_lines?: any[]; scheme_no?: string; points?: number | null }[]
 }
 
@@ -47,7 +48,7 @@ export default function InvoiceDoc({ d }: { d: DocData }) {
         .sign { display: flex; justify-content: space-between; margin-top: 40px } .sign div { width: 200px; border-top: 1px solid #999; padding-top: 5px; text-align: center; color: #5f6b6b }
         .foot { position: absolute; bottom: 8mm; left: 10mm; right: 10mm; display: flex; justify-content: space-between; color: #9aa; font-size: 8.5px }
         .void { position: absolute; top: 90mm; left: 0; right: 0; text-align: center; font-size: 70px; font-weight: 800; color: rgba(107,18,48,.15); transform: rotate(-18deg) }
-        .bar { max-width: 190mm; margin: 10px auto 0; display: flex; gap: 10px } .bar button { padding: 8px 16px; font-weight: 700 }
+        .bar { width: 190mm; max-width: 100%; margin: 10px auto 0; display: flex; gap: 10px } .bar button { padding: 8px 16px; font-weight: 700 }
         @media print { body { background: #fff } .page { margin: 0; width: auto; min-height: auto; padding: 0 } .bar { display: none } .foot { position: static; margin-top: 20px } }
       `}</style>
       {d.deleted && <div className="void">DELETED</div>}
@@ -56,7 +57,7 @@ export default function InvoiceDoc({ d }: { d: DocData }) {
         <div className="ti">{d.kind === 'invoice' ? <><b>TAX INVOICE</b><div>Original for buyer</div></> : <><b className="est">ESTIMATE</b><div>Not a tax invoice</div></>}</div>
       </div>
       <div className="meta num">
-        <div className="box"><h4>BILL TO</h4><span>Name</span>{d.customer.name || 'Cash sale'}<br /><span>Phone</span>{mask(d.customer.phone)}<br />
+        <div className="box"><h4>BILL TO</h4><span>Name</span>{d.customer.name || 'Cash sale'}<br /><span>Phone</span>{(d.customer as any).maskedPhone ?? mask(d.customer.phone)}<br />
           {d.customer.address && <><span>Address</span>{d.customer.address}<br /></>}<span>State</span>{stateName(st)} ({st})<br />
           {d.customer.gstin && <><span>GSTIN</span>{d.customer.gstin}<br /></>}{d.customer.pan && <><span>PAN</span>{d.customer.pan}</>}</div>
         <div className="box"><h4>{d.kind === 'invoice' ? 'INVOICE' : 'ESTIMATE'}</h4>{d.no && <><span>Invoice no.</span><b>{d.no}</b><br /></>}
@@ -93,6 +94,7 @@ export default function InvoiceDoc({ d }: { d: DocData }) {
       </div>
       {d.kind === 'estimate' && <p style={{ marginTop: 12, color: '#8a6200' }}>This estimate uses today&apos;s rate and may change with the rate on the day of purchase.</p>}
       {d.shop.terms && <div className="terms"><b style={{ color: '#1d2a2b' }}>Terms</b>{'\n'}{d.shop.terms}</div>}
+      {d.qr && <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 14, color: '#5f6b6b', fontSize: 9.5 }}><div dangerouslySetInnerHTML={{ __html: d.qr }} /><div>Scan to see this bill on your phone.</div></div>}
       <div className="sign"><div>Customer&apos;s signature</div><div>For {d.shop.shop_name}<br />Authorised signatory</div></div>
       <div className="foot"><span>Made with Ease Bill · by Bazaarly Digital Technology</span><span>Page 1 of 1</span></div>
     </div>

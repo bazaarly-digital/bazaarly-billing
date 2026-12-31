@@ -1,5 +1,6 @@
 import { supabaseServer } from './supabase-server'
 import type { DocData } from '@/components/InvoiceDoc'
+import { qrSvg, baseUrl } from './qr'
 
 export async function loadBill(id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null
@@ -16,5 +17,7 @@ export async function loadBill(id: string) {
     lines: lines ?? [], payments: (pays ?? []).map((p: any) => ({ ...p, amount: Number(p.amount), voucher_no: p.eb_old_gold?.voucher_no, og_lines: p.eb_old_gold?.eb_old_gold_lines, scheme_no: p.eb_schemes?.scheme_no })),
     t: { ...bill, value: (lines ?? []).reduce((a, l) => a + Number(l.line_value), 0), rates: bill.rates },
   }
-  return { bill, lines: lines ?? [], pays: pays ?? [], shop, doc }
+  const link = shop?.bill_link_on && !bill.share_off && bill.share_token ? `${baseUrl()}/b/${bill.share_token}` : null
+  if (link) doc.qr = qrSvg(link, 64)
+  return { bill, lines: lines ?? [], pays: pays ?? [], shop, doc, link }
 }
