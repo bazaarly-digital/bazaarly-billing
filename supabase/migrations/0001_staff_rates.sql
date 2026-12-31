@@ -28,6 +28,20 @@ create table if not exists public.eb_shop (
 );
 
 alter table public.eb_shop add column if not exists branch_limit int not null default 1 check (branch_limit >= 1);  -- set by the plan (S3)
+-- Plan and trial (decision 112). A new shop gets 7 days of everything in Pro; after that it is
+-- read-only until it pays (see eb_shop_writable in 0007). paid_until is set by payment (S3) or by Bazaarly.
+alter table public.eb_shop add column if not exists plan text not null default 'trial' check (plan in ('trial','starter','standard','pro'));
+alter table public.eb_shop add column if not exists trial_ends_at timestamptz;
+alter table public.eb_shop add column if not exists paid_until timestamptz;
+alter table public.eb_shop add column if not exists owner_phone text;
+update public.eb_shop set trial_ends_at = now() + interval '7 days' where plan = 'trial' and trial_ends_at is null;
+
+-- One free trial per mobile number, kept even if the shop is later removed. Server only.
+create table if not exists public.eb_trials (
+  phone      text primary key,
+  shop_id    uuid references public.eb_shop(id) on delete set null,
+  started_at timestamptz not null default now()
+);
 
 -- ── Branches of a shop (decision 109). Every shop starts with one branch, "Main".
 -- Address, phone, GSTIN and state are printed on that branch's bills; empty means use the shop's.
@@ -55,9 +69,11 @@ create table if not exists public.eb_staff (
   branch_id    uuid references public.eb_branches(id),       -- where a manager or cashier works
   all_branches boolean not null default false,               -- a manager the owner lets see every branch
   active       boolean not null default true,
+  login        text,                                          -- their mobile number or email, for the Staff page
   created_at   timestamptz not null default now(),
   primary key (shop_id, user_id)
 );
+alter table public.eb_staff add column if not exists login text;
 create unique index if not exists eb_staff_one_shop on public.eb_staff(user_id);
 
 -- The branch the owner (or an all-branch manager) is looking at; all_mode = "All branches"
@@ -279,8 +295,10 @@ end $$;
 create or replace function public.eb_create_shop(p jsonb) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare v_uid uuid := auth.uid(); v_id uuid; v_branch uuid; v_short text := lower(nullif(trim(p->>'short_name'), ''));
+  v_phone text; v_login text; v_state text := nullif(p->>'state_code', '');
 begin
   if v_uid is null then raise exception 'Please sign in'; end if;
+  select nullif(phone, ''), coalesce(nullif(phone, ''), email) into v_phone, v_login from auth.users where id = v_uid;
   if length(trim(coalesce(p->>'shop_name', ''))) < 2 then raise exception 'Enter the shop name'; end if;
   if length(trim(coalesce(p->>'owner_name', ''))) < 1 then raise exception 'Enter your name'; end if;
   if exists (select 1 from public.eb_staff where user_id = v_uid) then
@@ -289,10 +307,17 @@ begin
   if v_short is not null and exists (select 1 from public.eb_shop where short_name = v_short) then
     raise exception 'That short name is taken. Try another.';
   end if;
-  insert into public.eb_shop(shop_name, short_name, business_type, created_by)
-  values (trim(p->>'shop_name'), v_short, coalesce(nullif(p->>'business_type', ''), 'jewellery'), v_uid) returning id into v_id;
+  if v_phone is not null and exists (select 1 from public.eb_trials where phone = v_phone) then
+    raise exception 'This mobile number has already used its free trial. Please contact Bazaarly to continue.';
+  end if;
+  if v_state is not null and v_state !~ '^[0-9]{2}$' then raise exception 'Pick your state'; end if;
+  -- 7-day trial with everything in Pro, including 2 branches (decision 112)
+  insert into public.eb_shop(shop_name, short_name, business_type, created_by, plan, trial_ends_at, branch_limit, owner_phone, state_code, state_name)
+  values (trim(p->>'shop_name'), v_short, coalesce(nullif(p->>'business_type', ''), 'jewellery'), v_uid, 'trial', now() + interval '7 days', 2, v_phone,
+          v_state, nullif(trim(p->>'state_name'), '')) returning id into v_id;
+  if v_phone is not null then insert into public.eb_trials(phone, shop_id) values (v_phone, v_id); end if;
   insert into public.eb_branches(shop_id, name) values (v_id, 'Main') returning id into v_branch;
-  insert into public.eb_staff(shop_id, user_id, name, role, branch_id) values (v_id, v_uid, trim(p->>'owner_name'), 'owner', v_branch);
+  insert into public.eb_staff(shop_id, user_id, name, role, branch_id, login) values (v_id, v_uid, trim(p->>'owner_name'), 'owner', v_branch, v_login);
   insert into public.eb_purities (shop_id, metal, code, label, fineness_pct, is_base, fill_from_base, sort) values
     (v_id, 'gold',   '24K', '999 · used for old gold value', 99.90, true,  false, 10),
     (v_id, 'gold',   '22K', '916 · most jewellery',          91.60, false, true,  20),
@@ -333,6 +358,7 @@ declare v_id uuid := nullif(p->>'id', '')::uuid; v_shop public.eb_shop; v_old pu
   v_prefix text := upper(nullif(trim(p->>'bill_prefix'), '')); v_active boolean := coalesce((p->>'active')::boolean, true);
 begin
   if public.eb_role() is distinct from 'owner' then raise exception 'Only the owner can change branches'; end if;
+  perform public.eb_shop_writable();
   select * into v_shop from public.eb_shop where id = public.eb_shop_id();
   if v_shop.id is null then raise exception 'Please sign in'; end if;
   select id into v_first from public.eb_branches where shop_id = v_shop.id order by created_at limit 1;
@@ -381,6 +407,7 @@ language plpgsql security definer set search_path = public as $$
 declare v_shop uuid := public.eb_shop_id(); v_cur public.eb_staff; v_branch uuid;
 begin
   if public.eb_role() is distinct from 'owner' then raise exception 'Only the owner can add staff'; end if;
+  perform public.eb_shop_writable();   -- not while the shop is read-only (0007)
   if p_role not in ('manager','cashier') then raise exception 'Pick Manager or Cashier'; end if;
   if length(trim(coalesce(p_name, ''))) not between 1 and 60 then raise exception 'Enter a name (up to 60 letters)'; end if;
   v_branch := coalesce(p_branch, (select id from public.eb_branches where shop_id = v_shop and active order by created_at limit 1));
@@ -388,16 +415,17 @@ begin
   select * into v_cur from public.eb_staff where user_id = p_user;
   if v_cur.user_id is not null and v_cur.shop_id <> v_shop then
     if v_cur.active then
-      raise exception 'That login already works in another shop on Ease Bill. Use another email, or that shop must switch them off first.';
+      raise exception 'That login already works in another shop on Ease Bill. Use another mobile number, or that shop must switch them off first.';
     end if;
     delete from public.eb_staff where user_id = p_user;          -- switched off there: free to join this shop
     delete from public.eb_user_branch where user_id = p_user;
   end if;
   if v_cur.role = 'owner' and v_cur.shop_id = v_shop then raise exception 'That person is the owner'; end if;
-  insert into public.eb_staff(shop_id, user_id, name, role, branch_id, all_branches, active)
-  values (v_shop, p_user, trim(p_name), p_role, v_branch, p_role = 'manager' and coalesce(p_all, false), true)
+  insert into public.eb_staff(shop_id, user_id, name, role, branch_id, all_branches, active, login)
+  values (v_shop, p_user, trim(p_name), p_role, v_branch, p_role = 'manager' and coalesce(p_all, false), true,
+          (select coalesce(nullif(phone, ''), email) from auth.users where id = p_user))
   on conflict (shop_id, user_id) do update set name = excluded.name, role = excluded.role, branch_id = excluded.branch_id,
-    all_branches = excluded.all_branches, active = true;
+    all_branches = excluded.all_branches, active = true, login = excluded.login;
   perform public.eb_log('staff.added', jsonb_build_object('name', trim(p_name), 'role', p_role,
     'branch', (select name from public.eb_branches where id = v_branch), 'all_branches', p_role = 'manager' and coalesce(p_all, false)));
 end $$;

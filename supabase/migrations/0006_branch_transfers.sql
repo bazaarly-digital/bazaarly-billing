@@ -39,6 +39,7 @@ declare v_shop uuid := public.eb_shop_id(); v_from uuid; v_id uuid; v_t text; v_
 begin
   if coalesce(public.eb_role(), '') not in ('owner','manager') then raise exception 'Only the owner or a manager can send stock'; end if;
   v_from := public.eb_need_branch();
+  perform public.eb_shop_writable();
   if p_to is null or p_to = v_from or not exists (select 1 from public.eb_branches where id = p_to and shop_id = v_shop and active) then
     raise exception 'Pick the branch to send to';
   end if;
@@ -71,6 +72,7 @@ declare v_shop uuid := public.eb_shop_id(); v_b uuid; t public.eb_transfers;
 begin
   if public.eb_role() is null then raise exception 'Please sign in as Ease Bill staff'; end if;
   v_b := public.eb_need_branch();
+  perform public.eb_shop_writable();
   select * into t from public.eb_transfers where id = p_id and shop_id = v_shop for update;
   if t.id is null then raise exception 'Transfer not found'; end if;
   if t.to_branch <> v_b then raise exception 'This transfer is for another branch'; end if;
@@ -90,6 +92,7 @@ begin
   if coalesce(public.eb_role(), '') not in ('owner','manager') then raise exception 'Only the owner or a manager can cancel a transfer'; end if;
   if length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'Give a reason'; end if;
   v_b := public.eb_need_branch();
+  perform public.eb_shop_writable();
   select * into t from public.eb_transfers where id = p_id and shop_id = v_shop for update;
   if t.id is null then raise exception 'Transfer not found'; end if;
   if t.from_branch <> v_b then raise exception 'Only the sending branch can cancel this transfer'; end if;

@@ -1,29 +1,35 @@
 'use client'
 import { useState } from 'react'
 import { supabaseBrowser } from '@/lib/supabase-browser'
+import { INDIAN_STATES } from '@/lib/money'
 
-// Signed in but not part of any shop yet: create one. The full sign-up with mobile OTP comes in S2.
+// Signed in, but not part of any shop yet: start the 7-day free trial (decision 112)
 export default function NewShop() {
-  const [f, setF] = useState({ shop_name: '', owner_name: '' })
+  const [f, setF] = useState({ shop_name: '', owner_name: '', state_code: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr('')
-    const { error } = await supabaseBrowser().rpc('eb_create_shop', { p: { ...f, business_type: 'jewellery' } })
+    const st = INDIAN_STATES.find(([c]) => c === f.state_code)
+    const { error } = await supabaseBrowser().rpc('eb_create_shop', { p: { ...f, state_name: st?.[1] ?? '', business_type: 'jewellery' } })
     if (error) { setErr(error.message); setBusy(false); return }
     window.location.href = '/rates'
   }
   return (
-    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-      <form onSubmit={submit} className="card" style={{ width: 440 }}>
-        <h1>Create your shop</h1>
-        <p className="sub">Your login is not part of any shop yet. Create one and you become its Owner. If you work for a shop, ask its owner to add you instead.</p>
-        {err && <div className="banner err">{err}</div>}
+    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 16 }}>
+      <form onSubmit={submit} className="card" style={{ width: 460, maxWidth: '100%' }}>
+        <h1>Start your free trial</h1>
+        <p className="sub">7 days with every Pro feature, including a second branch. No card needed. If you work for a shop, don&apos;t fill this in: ask the owner to add you.</p>
+        {err && <div className="banner err" role="alert">{err}</div>}
         <label className="f" htmlFor="s">Shop name</label>
-        <input id="s" className="in" value={f.shop_name} onChange={(e) => setF({ ...f, shop_name: e.target.value })} required maxLength={80} />
-        <label className="f" htmlFor="n">Your name (shown on bills and in the activity log)</label>
+        <input id="s" className="in" value={f.shop_name} onChange={(e) => setF({ ...f, shop_name: e.target.value })} required maxLength={80} placeholder="Lakshmi Jewellers" />
+        <label className="f" htmlFor="n">Your name (shown in the activity log)</label>
         <input id="n" className="in" value={f.owner_name} onChange={(e) => setF({ ...f, owner_name: e.target.value })} required maxLength={60} />
-        <button className="btn pri" style={{ marginTop: 16 }} disabled={busy}>Create shop</button>
+        <label className="f" htmlFor="st">State (for GST on bills)</label>
+        <select id="st" className="in" value={f.state_code} onChange={(e) => setF({ ...f, state_code: e.target.value })} required>
+          <option value="">Choose…</option>{INDIAN_STATES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select>
+        <button className="btn pri" style={{ marginTop: 16, width: '100%' }} disabled={busy}>{busy ? 'Setting up…' : 'Start free trial'}</button>
+        <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 10 }}>Then: set today&apos;s gold rate, add your GSTIN in Settings, and make your first bill.</p>
       </form>
     </div>
   )

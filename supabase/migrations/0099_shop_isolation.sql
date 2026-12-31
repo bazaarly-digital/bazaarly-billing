@@ -13,7 +13,8 @@
 --  • A few functions run as the database owner because they must look past one shop or one
 --    branch; each names the shop on every query: who is signed in and their branch, creating a
 --    shop, branches and staff, the server-only email lookup, the public bill link, dues across
---    branches, tag numbers across branches, and stock transfers.
+--    branches, tag numbers across branches, stock transfers, the trial check, and the
+--    server-only plan and mobile lookups.
 
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'eb_api') then
@@ -34,20 +35,24 @@ do $$ declare t text; pol record; begin
     execute format('revoke insert, update, delete, truncate on public.%I from authenticated', t);
     execute format('grant select on public.%I to authenticated', t);
     execute format('grant all on public.%I to service_role', t);
-    if t = 'eb_user_branch' then
+    if t = 'eb_trials' then
+      execute format('revoke all on public.%I from authenticated', t);   -- server only: no policy, so no rows for anyone else
+    elsif t = 'eb_user_branch' then
       execute format('create policy eb_read on public.%I for select to authenticated using (user_id = (select public.eb_uid()))', t);
     elsif t in ('eb_pieces','eb_bills','eb_bill_lines','eb_bill_payments','eb_bill_series','eb_day_closes','eb_cash_out') then
       execute format('grant select, insert, update on public.%I to eb_api', t);
-      execute format('create policy eb_api_rw on public.%I for all to eb_api using (shop_id = (select public.eb_shop_id()) and branch_id = (select public.eb_branch_id())) with check (shop_id = (select public.eb_shop_id()) and branch_id = (select public.eb_branch_id()))', t);
+      execute format('create policy eb_api_rw on public.%I for all to eb_api using (shop_id = (select public.eb_shop_id()) and branch_id = (select public.eb_branch_id())) with check (shop_id = (select public.eb_shop_id()) and branch_id = (select public.eb_branch_id()) and (select public.eb_shop_writable()))', t);
       execute format('create policy eb_read on public.%I for select to authenticated using (shop_id = (select public.eb_shop_id()) and (select public.eb_role()) is not null and (branch_id = (select public.eb_branch_id()) or ((select public.eb_branch_id()) is null and (select public.eb_all_branches()))))', t);
     elsif t = 'eb_shop' then
       execute format('grant select, update on public.%I to eb_api', t);
-      execute format('create policy eb_api_rw on public.%I for all to eb_api using (id = (select public.eb_shop_id())) with check (id = (select public.eb_shop_id()))', t);
+      execute format('create policy eb_api_rw on public.%I for all to eb_api using (id = (select public.eb_shop_id())) with check (id = (select public.eb_shop_id()) and (select public.eb_shop_writable()))', t);
       execute format('create policy eb_read on public.%I for select to authenticated using (id = (select public.eb_shop_id()))', t);
     else
       execute format('grant select, insert, update on public.%I to eb_api', t);
       if t = 'eb_daily_rates' then execute format('grant delete on public.%I to eb_api', t); end if;   -- a branch going back to the shop rate
-      execute format('create policy eb_api_rw on public.%I for all to eb_api using (shop_id = (select public.eb_shop_id())) with check (shop_id = (select public.eb_shop_id()))', t);
+      -- a read-only shop (trial or plan ended) cannot change anything, except switching staff off
+      execute format('create policy eb_api_rw on public.%I for all to eb_api using (shop_id = (select public.eb_shop_id())) with check (shop_id = (select public.eb_shop_id())%s)', t,
+        case when t in ('eb_staff','eb_activity_log') then '' else ' and (select public.eb_shop_writable())' end);
       if t = 'eb_staff' then
         execute format('create policy eb_read on public.%I for select to authenticated using (shop_id = (select public.eb_shop_id()) and (user_id = (select public.eb_uid()) or (select public.eb_role()) = ''owner''))', t);
       elsif t = 'eb_activity_log' then
@@ -72,7 +77,8 @@ do $$ declare f record; begin
     execute format('grant execute on function %s to eb_api', f.sig);
     if f.prosecdef and f.proname not in ('eb_uid','eb_shop_id','eb_role','eb_staff_name','eb_all_branches','eb_branch_id','eb_need_branch',
         'eb_create_shop','eb_my_branches','eb_set_branch','eb_save_branch','eb_link_staff','eb_user_id_by_email','eb_public_bill',
-        'eb_dues_balance','eb_tag_taken','eb_send_transfer','eb_receive_transfer','eb_cancel_transfer') then
+        'eb_dues_balance','eb_tag_taken','eb_send_transfer','eb_receive_transfer','eb_cancel_transfer',
+        'eb_shop_writable','eb_user_id_by_phone','eb_admin_set_plan') then
       execute format('alter function %s owner to eb_api', f.sig);
     end if;
   end loop;

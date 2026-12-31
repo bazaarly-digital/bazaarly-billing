@@ -1,0 +1,12 @@
+import { supabaseServer } from './supabase-server'
+
+export type Access = { plan: 'trial' | 'starter' | 'standard' | 'pro'; ends_at: string | null; days_left: number; read_only: boolean; branch_limit: number }
+
+// The shop's plan and whether it can still make bills (decision 112)
+export async function loadAccess(): Promise<Access | null> {
+  const { data } = await supabaseServer().rpc('eb_access')
+  return (data as Access) ?? null
+}
+
+export const PLAN_LABEL = { trial: 'Free trial', starter: 'Starter', standard: 'Standard', pro: 'Pro' } as const
+export const dateIN = (x: string | null) => x ? new Date(x).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : ''
