@@ -6,7 +6,7 @@ import type { Role } from '@/lib/staff'
 const TABS: { href: string; label: string; roles?: Role[]; soon?: boolean }[] = [
   { href: '/bill', label: 'Bill', soon: true },
   { href: '/rates', label: "Today's rates" },
-  { href: '/stock', label: 'Stock', soon: true },
+  { href: '/stock', label: 'Stock' },
   { href: '/customers', label: 'Customers', soon: true },
   { href: '/staff', label: 'Staff', roles: ['owner'] },
   { href: '/activity', label: 'Activity log', roles: ['owner', 'manager'] },

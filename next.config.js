@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 module.exports = {
   poweredByHeader: false,
+  experimental: { serverComponentsExternalPackages: ['bwip-js'] },
   async headers() {
     return [{ source: '/(.*)', headers: [
       { key: 'X-Frame-Options', value: 'DENY' },

@@ -8,8 +8,8 @@ Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It u
 | Step | What | Status |
 |---|---|---|
 | 1 | Login, Owner / Manager / Cashier roles, Today's rates, own purities, Staff, Activity log | **built, on branch `step-1-rates-staff`** |
-| 2 | Item names and pieces (tag, weights, VA, making, HUID), barcode tags | next |
-| 3 | Billing, payments, bill numbers, thermal receipt, A4 invoice | |
+| 2 | Item names and pieces (tag, weights, VA, making, HUID), barcode tags, stock list | **built, on branch `step-2-stock`** |
+| 3 | Billing, payments, bill numbers, thermal receipt, A4 invoice | next |
 | 4 | Old gold, gold schemes, customers and dues | |
 | 5 | Day close, reports, delete a bill with a reason | |
 | 6 | Importer for the SuprBill backup file | |
@@ -28,8 +28,13 @@ Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It u
 | Add a purity (e.g. Silver 80%) | ✓ | | |
 | Add or turn off staff | ✓ | | |
 | See the activity log | ✓ | ✓ | |
+| See stock | ✓ | ✓ | ✓ |
+| Add item names and pieces, change or remove pieces, print tags | ✓ | ✓ | |
 
 These rules are enforced in the database, not only on screen. Nobody can change or delete the activity log, not even the server key.
+
+## Barcode tags
+Tags print at 95 × 15 mm (jewellery tail tags, TSC printer). The first ~60 mm holds a Code 128 barcode of the tag number, the item name, purity, gross and net weight and HUID; the rest is the tail. Check the layout on the shop's own label roll before the first big print.
 
 ## Local development
 ```
