@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import { rs, inr2, INDIAN_STATES } from '@/lib/money'
+import { tierFor } from '@/lib/customers'
+import OldGoldForm from '@/components/OldGoldForm'
 import type { Role } from '@/lib/staff'
 import dynamic from 'next/dynamic'
 import type { Payment } from './PayPanel'
@@ -14,7 +16,10 @@ type Held = { id: string; at: string; lines: Line[]; customer: Customer; discoun
 const EMPTY_C: Customer = { phone: '', name: '', pan: '', gstin: '', address: '', state_code: '' }
 const MK: Record<string, string> = { per_g: '₹/g', fixed: '₹', pct: '%' }
 
-export default function BillScreen({ role, shop }: { role: Role; shop: { name: string; upi: string | null; state: string; cashierLimit: number } }) {
+type Shop = { name: string; upi: string | null; state: string; cashierLimit: number; pointsOn: boolean; pointValue: number; pointsMin: number; tiers: any[] }
+type Voucher = { id: string; voucher_no: string; left: number }
+type ReadyScheme = { id: string; scheme_no: string; plan_name: string; left: number }
+export default function BillScreen({ role, shop, og }: { role: Role; shop: Shop; og: { purities: any[]; deduction: number } }) {
   const sb = useRef(supabaseBrowser()).current
   const scanRef = useRef<HTMLInputElement>(null)
   const [lines, setLines] = useState<Line[]>([])
@@ -34,6 +39,29 @@ export default function BillScreen({ role, shop }: { role: Role; shop: { name: s
   const [held, setHeld] = useState<Held[]>([])
   const [showHeld, setShowHeld] = useState(false)
   const canPrice = role !== 'cashier'
+  const [cust, setCust] = useState<any>(null)
+  const [vouchers, setVouchers] = useState<Voucher[]>([])
+  const [schemes, setSchemes] = useState<ReadyScheme[]>([])
+  const [useV, setUseV] = useState<Record<string, boolean>>({})
+  const [useS, setUseS] = useState<Record<string, boolean>>({})
+  const [usePts, setUsePts] = useState('')
+  const [ogOpen, setOgOpen] = useState(false)
+
+  // Look the customer up once 10 digits are typed
+  const loadCustomer = useCallback(async (phone: string, pick?: string) => {
+    if (!/^[6-9][0-9]{9}$/.test(phone)) { setCust(null); setVouchers([]); setSchemes([]); setUseV({}); setUseS({}); setUsePts(''); return }
+    const { data: c } = await sb.from('eb_customer_summary').select('id,name,address,pan,gstin,state_code,points,dues,spent_12m').eq('phone', phone).maybeSingle()
+    setCust(c ?? null)
+    if (!c) { setVouchers([]); setSchemes([]); return }
+    setCustomer((cu) => cu.phone !== phone ? cu : { ...cu, name: cu.name || c.name || '', pan: cu.pan || c.pan || '', gstin: cu.gstin || c.gstin || '', address: cu.address || c.address || '', state_code: cu.state_code || c.state_code || '' })
+    const [{ data: v }, { data: sc }] = await Promise.all([
+      sb.from('eb_old_gold').select('id,voucher_no,value,used,paid_out').eq('customer_id', c.id).eq('status', 'open').order('created_at'),
+      sb.from('eb_schemes').select('id,scheme_no,plan_name,bonus_given,used,eb_scheme_payments(amount)').eq('customer_id', c.id).eq('status', 'ready')])
+    setVouchers((v ?? []).map((x) => ({ id: x.id, voucher_no: x.voucher_no, left: Number(x.value) - Number(x.used) - Number(x.paid_out) })))
+    setSchemes((sc ?? []).map((x: any) => ({ id: x.id, scheme_no: x.scheme_no, plan_name: x.plan_name, left: x.eb_scheme_payments.reduce((a: number, p: any) => a + Number(p.amount), 0) + Number(x.bonus_given) - Number(x.used) })))
+    if (pick) setUseV((u) => ({ ...u, [pick]: true }))
+  }, [sb])
+  useEffect(() => { loadCustomer(customer.phone) }, [customer.phone, loadCustomer])
 
   useEffect(() => { try { setHeld(JSON.parse(localStorage.getItem('eb_held') || '[]')) } catch { /* */ } scanRef.current?.focus() }, [])
   const saveHeld = (h: Held[]) => { setHeld(h); localStorage.setItem('eb_held', JSON.stringify(h)) }
@@ -88,7 +116,7 @@ export default function BillScreen({ role, shop }: { role: Role; shop: { name: s
 
   function setLine(i: number, patch: Partial<Line>) { setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l))) }
   function removeLine(i: number) { setLines((ls) => ls.filter((_, j) => j !== i)); setSel((s) => Math.max(0, Math.min(s, lines.length - 2))) }
-  function clearAll() { setLines([]); setCustomer(EMPTY_C); setDiscount(''); setShowDisc(false); setMore(false); setQuote(null); setScanMsg(''); scanRef.current?.focus() }
+  function clearAll() { setUseV({}); setUseS({}); setUsePts(''); setLines([]); setCustomer(EMPTY_C); setDiscount(''); setShowDisc(false); setMore(false); setQuote(null); setScanMsg(''); scanRef.current?.focus() }
   function hold() {
     if (!lines.length) return
     saveHeld([{ id: String(Date.now()), at: new Date().toISOString(), lines, customer, discount }, ...held].slice(0, 20)); clearAll()
@@ -101,14 +129,25 @@ export default function BillScreen({ role, shop }: { role: Role; shop: { name: s
   }
 
   const total = quote?.totals?.total ?? 0
+  // Old gold, scheme and points go first; money covers the rest
+  const credits: { method: string; label: string; amount: number; voucher_id?: string; scheme_id?: string; points?: number }[] = []
+  let rest = total
+  for (const v of vouchers) if (useV[v.id] && rest > 0) { const a = Math.min(v.left, rest); credits.push({ method: 'old_gold', label: `Old gold ${v.voucher_no}`, amount: a, voucher_id: v.id }); rest -= a }
+  for (const sc of schemes) if (useS[sc.id] && rest > 0) { const a = Math.min(sc.left, rest); credits.push({ method: 'scheme', label: `Scheme ${sc.scheme_no}`, amount: a, scheme_id: sc.id }); rest -= a }
+  const ptsWanted = Math.min(Number(usePts || 0), cust?.points ?? 0, Math.floor(rest / (shop.pointValue || 1)))
+  const ptsBad = Number(usePts || 0) > 0 && Number(usePts) < shop.pointsMin
+  if (ptsWanted > 0 && !ptsBad) { const a = Math.round(ptsWanted * shop.pointValue * 100) / 100; credits.push({ method: 'points', label: `${ptsWanted} points`, amount: a, points: ptsWanted }); rest -= a }
+  const toCollect = Math.round(rest * 100) / 100
+  const canDues = role !== 'cashier' && /^[6-9][0-9]{9}$/.test(customer.phone) && !!customer.name.trim()
+  const tier = cust ? tierFor(Number(cust.spent_12m), shop.tiers) : null
   const needPan = total > 200000 && (!customer.name.trim() || !customer.pan.trim())
   const phoneBad = customer.phone !== '' && !/^[6-9][0-9]{9}$/.test(customer.phone)
-  const blocked = !quote || !!qErr || needPan || phoneBad
-  const startPay = (m: Payment) => { if (!blocked) setPay(m) }
+  const blocked = !quote || !!qErr || needPan || phoneBad || ptsBad
+  const startPay = (m: Payment) => { if (!blocked && toCollect > 0) setPay(m) }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (pay || done) return
+      if (pay || done || ogOpen) return
       if (e.key === 'F2') { e.preventDefault(); scanRef.current?.focus() }
       if (e.key === 'F8') { e.preventDefault(); startPay('cash') }
       if (e.key === 'F9') { e.preventDefault(); startPay('upi') }
@@ -121,7 +160,7 @@ export default function BillScreen({ role, shop }: { role: Role; shop: { name: s
 
   async function complete(payments: { method: string; amount: number; received?: number; ref?: string }[]) {
     const p = { lines: lines.map((l) => ({ piece_id: l.piece_id, ...(l.va_pct !== undefined && { va_pct: l.va_pct }), ...(l.making_type && { making_type: l.making_type }), ...(l.making_value !== undefined && { making_value: l.making_value }) })),
-      discount: discount || 0, expected_total: total, customer, payments }
+      discount: discount || 0, expected_total: total, customer, payments: [...credits.map(({ label, ...c }) => c), ...payments] }
     const { data, error } = await sb.rpc('eb_create_bill', { p })
     if (error) return error.message
     setPay(null); setDone(data as any); return null
@@ -213,6 +252,11 @@ export default function BillScreen({ role, shop }: { role: Role; shop: { name: s
           <input className="in" aria-label="Customer name" placeholder="Name" value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} />
         </div>
         {phoneBad && <div style={{ color: 'var(--maroon)', fontSize: 12, marginTop: 4 }}>Mobile must be 10 digits.</div>}
+        {cust && <div data-testid="cust" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, fontSize: 12.5 }} className="num">
+          <span className="tag">Saved customer</span>{tier && <span className="tag gold">{tier}</span>}
+          {shop.pointsOn && <span className="tag">{cust.points} points</span>}
+          {Number(cust.dues) > 0 && <span className="tag red">Dues ₹{rs(cust.dues, 0)}</span>}</div>}
+        {/^[6-9][0-9]{9}$/.test(customer.phone) && !cust && <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 6 }}>New customer: saved with this bill.</div>}
         <button onClick={() => setMore(!more)} style={{ border: 0, background: 'none', color: 'var(--teal)', font: '600 12.5px Inter', marginTop: 8, cursor: 'pointer', padding: 0 }}>{more ? '− Less' : '+ PAN, GSTIN, address'}</button>
         {(more || needPan) && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
           <input className="in" aria-label="Customer PAN" placeholder="PAN" maxLength={10} value={customer.pan} onChange={(e) => setCustomer({ ...customer, pan: e.target.value.toUpperCase() })} />
@@ -223,6 +267,14 @@ export default function BillScreen({ role, shop }: { role: Role; shop: { name: s
         </div>}
         {needPan && <div className="banner warn" style={{ marginTop: 10, marginBottom: 0, fontSize: 13 }}>Bills above ₹2,00,000 need the customer&apos;s name and PAN (Income Tax rule 114B).</div>}
 
+        {(vouchers.length > 0 || schemes.length > 0 || (shop.pointsOn && cust?.points > 0)) && <div style={{ marginTop: 12, border: '1px solid var(--line)', borderRadius: 12, padding: 10, fontSize: 13 }} className="num">
+          <b style={{ fontSize: 12.5, color: 'var(--muted)' }}>USE FOR THIS BILL</b>
+          {vouchers.map((v) => <label key={v.id} style={{ display: 'flex', gap: 8, marginTop: 6 }}><input type="checkbox" checked={!!useV[v.id]} onChange={(e) => setUseV({ ...useV, [v.id]: e.target.checked })} /> Old gold {v.voucher_no}<span style={{ marginLeft: 'auto' }}>₹{rs(v.left, 0)}</span></label>)}
+          {schemes.map((sc) => <label key={sc.id} style={{ display: 'flex', gap: 8, marginTop: 6 }}><input type="checkbox" checked={!!useS[sc.id]} onChange={(e) => setUseS({ ...useS, [sc.id]: e.target.checked })} /> Scheme {sc.scheme_no} · {sc.plan_name}<span style={{ marginLeft: 'auto' }}>₹{rs(sc.left, 0)}</span></label>)}
+          {shop.pointsOn && cust?.points > 0 && <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>Points (has {cust.points}, ₹{rs(shop.pointValue)} each)
+            <input className="in" aria-label="Points to use" inputMode="numeric" value={usePts} onChange={(e) => setUsePts(e.target.value.replace(/\D/g, ''))} style={{ width: 90, marginLeft: 'auto', padding: '5px 8px' }} /></div>}
+          {ptsBad && <div style={{ color: 'var(--maroon)', fontSize: 12, marginTop: 4 }}>At least {shop.pointsMin} points are needed to use them.</div>}
+        </div>}
         <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 14, fontSize: 14 }} className="num"><tbody>
           {T ? <>
             <Row k={`${lines.length} piece${lines.length === 1 ? '' : 's'}${Number(T.net_g) ? ` · ${Number(T.net_g).toFixed(3)} g net` : ''}`} v="" />
@@ -235,17 +287,21 @@ export default function BillScreen({ role, shop }: { role: Role; shop: { name: s
             <Row k={<b style={{ color: 'var(--ink)' }}>Taxable amount</b>} v={<b>{inr2(T.taxable)}</b>} sep />
             {T.inter_state ? <Row k="IGST" v={inr2(T.igst)} /> : <><Row k="CGST" v={inr2(T.cgst)} /><Row k="SGST" v={inr2(T.sgst)} /></>}
             <Row k="Round off" v={(Number(T.round_off) < 0 ? '−' : '+') + '₹' + rs(Math.abs(Number(T.round_off)))} />
+            <Row k={<b style={{ color: 'var(--ink)' }}>Bill total</b>} v={<b>₹{rs(total, 0)}</b>} sep />
+            {credits.map((c, i) => <Row key={i} k={'Less ' + c.label} v={'−₹' + rs(c.amount)} />)}
           </> : <Row k="Items" v="0" />}
         </tbody></table>
         <div style={{ marginTop: 12, background: 'var(--teal)', color: '#fff', borderRadius: 14, padding: '14px 18px', display: 'flex', alignItems: 'baseline' }} className="num">
-          <span style={{ opacity: 0.85 }}>To collect</span><b style={{ marginLeft: 'auto', fontSize: 30 }} data-testid="total">₹{rs(total, 0)}</b>
+          <span style={{ opacity: 0.85 }}>To collect</span><b style={{ marginLeft: 'auto', fontSize: 30 }} data-testid="total">₹{rs(credits.length ? toCollect : total, credits.length && toCollect % 1 ? 2 : 0)}</b>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, marginTop: 12 }}>
-          {([['upi', 'UPI', 'F9'], ['cash', 'Cash', 'F8'], ['card', 'Card', 'F10'], ['split', 'Split', '']] as [Payment, string, string][]).map(([m, l, k]) => (
-            <button key={m} className="btn" disabled={blocked} onClick={() => startPay(m)} style={{ padding: '11px 0' }}>{l}<small style={{ display: 'block', fontWeight: 500, color: '#9aa', fontSize: 11 }}>{k || ' '}</small></button>))}
+          {toCollect > 0 || !quote ? ([['upi', 'UPI', 'F9'], ['cash', 'Cash', 'F8'], ['card', 'Card', 'F10'], ['split', canDues ? 'Split / dues' : 'Split', '']] as [Payment, string, string][]).map(([m, l, k]) => (
+            <button key={m} className="btn" disabled={blocked} onClick={() => startPay(m)} style={{ padding: '11px 0' }}>{l}<small style={{ display: 'block', fontWeight: 500, color: '#9aa', fontSize: 11 }}>{k || ' '}</small></button>))
+            : <button className="btn pri" style={{ gridColumn: '1/-1' }} disabled={blocked} onClick={async () => { const e = await complete([]); if (e) setQErr(e) }}>Complete bill (nothing more to collect)</button>}
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12, fontSize: 13 }}>
           <button onClick={() => setShowDisc(!showDisc)} disabled={!lines.length} style={{ border: 0, background: 'none', color: 'var(--teal)', font: '600 13px Inter', cursor: 'pointer', padding: 0 }}>+ Discount</button>
+          <button onClick={() => setOgOpen(true)} disabled={!/^[6-9][0-9]{9}$/.test(customer.phone)} title="Enter the customer's mobile first" style={{ border: 0, background: 'none', color: 'var(--teal)', font: '600 13px Inter', cursor: 'pointer', padding: 0 }}>− Less old gold</button>
           <button onClick={printEstimate} disabled={!quote} style={{ border: 0, background: 'none', color: 'var(--teal)', font: '600 13px Inter', cursor: 'pointer', padding: 0 }}>Print estimate</button>
         </div>
         {showDisc && <div style={{ marginTop: 8 }}>
@@ -253,7 +309,14 @@ export default function BillScreen({ role, shop }: { role: Role; shop: { name: s
           {role === 'cashier' && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>Cashiers can give up to ₹{rs(shop.cashierLimit, 0)}.</div>}
         </div>}
       </aside>
-      {pay && quote && <PayPanel mode={pay} total={total} shop={shop} onClose={() => setPay(null)} onComplete={complete} />}
+      {pay && quote && <PayPanel mode={pay} total={toCollect} billTotal={total} credits={credits} allowDues={canDues} shop={shop} onClose={() => setPay(null)} onComplete={complete} />}
+      {ogOpen && <div role="dialog" aria-label="Take old gold" style={{ position: 'fixed', inset: 0, background: 'var(--bg)', zIndex: 50, overflow: 'auto' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 28px', borderBottom: '1px solid var(--line)', background: '#fff' }}>
+          <button className="btn" onClick={() => setOgOpen(false)}>‹ Back to bill</button><b style={{ fontSize: 18 }}>Take old gold / silver</b></div>
+        <div style={{ maxWidth: 1100, margin: '24px auto', padding: '0 20px' }}>
+          <OldGoldForm purities={og.purities} defaultDeduction={og.deduction} phone={customer.phone} name={customer.name} canRaise={role !== 'cashier'}
+            onCancel={() => setOgOpen(false)} onDone={async (v) => { setOgOpen(false); await loadCustomer(customer.phone, v.id) }} />
+        </div></div>}
     </div>
   )
 }

@@ -3,6 +3,7 @@ import { requireStaff } from '@/lib/staff'
 import { loadBill } from '@/lib/bill-data'
 import { rs, inWords } from '@/lib/money'
 import PrintBar from '../../PrintBar'
+import { payLabel } from '@/components/InvoiceDoc'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,8 @@ export default async function Receipt({ params }: { params: { id: string } }) {
   await requireStaff()
   const b = await loadBill(params.id)
   if (!b) notFound()
-  const { bill, lines, pays, shop } = b
+  const { bill, lines, shop } = b
+  const pays = b.doc.payments as any[]
   const R = ({ k, v, b: bold }: { k: string; v: string; b?: boolean }) => <div className="r" style={bold ? { fontWeight: 700, fontSize: 14 } : {}}><span>{k}</span><span>{v}</span></div>
   return (
     <>
@@ -42,7 +44,8 @@ export default async function Receipt({ params }: { params: { id: string } }) {
         <R k="TOTAL" v={'₹' + rs(bill.total)} b />
         <div style={{ fontSize: 10 }}>{inWords(Number(bill.total))}</div>
         <hr />
-        {pays.map((p) => <R key={p.id} k={p.method.toUpperCase()} v={rs(p.amount)} />)}
+        {pays.map((p) => <R key={p.id} k={payLabel(p)} v={rs(p.amount)} />)}
+        {Number(bill.points_earned) > 0 && <div>Points earned: {bill.points_earned}</div>}
         {pays.filter((p) => p.method === 'cash' && Number(p.received) > Number(p.amount)).map((p) => <R key={'c' + p.id} k="Change" v={rs(Number(p.received) - Number(p.amount))} />)}
         <hr /><div className="c">Thank you! Visit again.</div><div className="c" style={{ fontSize: 9, color: '#555' }}>Ease Bill by Bazaarly</div>
       </div>

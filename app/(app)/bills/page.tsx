@@ -28,7 +28,7 @@ export default async function BillsPage({ searchParams }: { searchParams: { d?: 
         <button className="btn pri">Show</button>
       </form>
       {!q && <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap' }} className="num">
-        {[['Bills', String(live.length)], ['Sales', '₹' + rs(live.reduce((a, b) => a + Number(b.total), 0), 0)], ['Cash', '₹' + rs(by('cash'), 0)], ['UPI', '₹' + rs(by('upi'), 0)], ['Card', '₹' + rs(by('card'), 0)]].map(([k, v]) =>
+        {[['Bills', String(live.length)], ['Sales', '₹' + rs(live.reduce((a, b) => a + Number(b.total), 0), 0)], ['Cash', '₹' + rs(by('cash'), 0)], ['UPI', '₹' + rs(by('upi'), 0)], ['Card', '₹' + rs(by('card'), 0)], ['Old gold', '₹' + rs(by('old_gold'), 0)], ['Scheme', '₹' + rs(by('scheme'), 0)], ['Dues given', '₹' + rs(by('dues'), 0)]].map(([k, v]) =>
           <div key={k} className="card" style={{ padding: '12px 16px', minWidth: 140 }}><div style={{ color: 'var(--muted)', fontSize: 12.5 }}>{k}</div><b style={{ fontSize: 18 }}>{v}</b></div>)}
       </div>}
       <div className="card"><table className="t num">

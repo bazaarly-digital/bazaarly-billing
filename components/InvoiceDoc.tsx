@@ -1,11 +1,20 @@
 import { rs, inWords, stateName } from '@/lib/money'
 
+const CREDIT = ['old_gold', 'scheme', 'points']
+export function payLabel(p: DocData['payments'][number]) {
+  if (p.method === 'old_gold') return `Old gold voucher ${p.voucher_no ?? ''}`
+  if (p.method === 'scheme') return `Scheme ${p.scheme_no ?? ''}`
+  if (p.method === 'points') return `${p.points} loyalty points`
+  if (p.method === 'dues') return 'Balance due (to pay later)'
+  return p.method.toUpperCase()
+}
+
 export type DocData = {
   kind: 'invoice' | 'estimate'
   shop: { shop_name: string; address?: string | null; phone?: string | null; gstin?: string | null; pan?: string | null; state_code?: string | null; terms?: string | null; upi_id?: string | null }
   no?: string; date: string; by?: string | null; deleted?: string | null
   customer: { name?: string | null; phone?: string | null; address?: string | null; gstin?: string | null; pan?: string | null; state_code?: string | null }
-  lines: any[]; t: any; payments: { method: string; amount: number; received?: number | null; ref?: string | null }[]
+  lines: any[]; t: any; payments: { method: string; amount: number; received?: number | null; ref?: string | null; voucher_no?: string; og_lines?: any[]; scheme_no?: string; points?: number | null }[]
 }
 
 const g = (n: any) => (n == null ? '—' : Number(n).toFixed(3))
@@ -67,7 +76,8 @@ export default function InvoiceDoc({ d }: { d: DocData }) {
         </tbody></table>
       <div className="bottom num">
         <div>
-          {d.payments.length > 0 && <div className="box"><h4>PAYMENT</h4>{d.payments.map((p, i) => <div key={i}>{p.method.toUpperCase()} ₹{rs(p.amount)}{p.ref ? ` (ref ${p.ref})` : ''}{p.method === 'cash' && p.received && Number(p.received) > Number(p.amount) ? ` · received ₹${rs(p.received)}, change ₹${rs(Number(p.received) - Number(p.amount))}` : ''}</div>)}</div>}
+          {d.payments.length > 0 && <div className="box"><h4>PAYMENT</h4>{d.payments.map((p, i) => <div key={i}>{payLabel(p)} ₹{rs(p.amount)}{p.ref ? ` (ref ${p.ref})` : ''}{p.method === 'cash' && p.received && Number(p.received) > Number(p.amount) ? ` · received ₹${rs(p.received)}, change ₹${rs(Number(p.received) - Number(p.amount))}` : ''}
+            {p.og_lines && p.og_lines.length > 0 && <div style={{ color: '#5f6b6b', fontSize: 9.5 }}>Old gold taken: {p.og_lines.map((l: any) => `${Number(l.net_g).toFixed(3)} g${l.purity ? ' ' + l.purity : ''}, touch ${Number(l.touch_pct)}% → ${Number(l.fine_g).toFixed(3)} g fine`).join('; ')}</div>}</div>)}</div>}
           <div className="words"><b>Amount in words:</b> {inWords(Number(T.total))}</div>
         </div>
         <table className="s"><tbody>
@@ -76,6 +86,9 @@ export default function InvoiceDoc({ d }: { d: DocData }) {
           {T.inter_state || Number(T.igst) > 0 ? <tr><td>IGST 3%</td><td>{rs(T.igst)}</td></tr> : <><tr><td>CGST 1.5%</td><td>{rs(T.cgst)}</td></tr><tr><td>SGST 1.5%</td><td>{rs(T.sgst)}</td></tr></>}
           <tr><td>Round off</td><td>{Number(T.round_off) < 0 ? '−' : ''}{rs(Math.abs(Number(T.round_off)))}</td></tr>
           <tr className="n"><td style={{ color: '#fff' }}>{d.kind === 'invoice' ? 'Invoice total' : 'Estimated total'}</td><td>₹{rs(T.total)}</td></tr>
+          {d.payments.filter((p) => CREDIT.includes(p.method)).map((p, i) => <tr key={i}><td>Less {p.method === 'old_gold' ? 'old gold' : p.method === 'scheme' ? 'scheme ' + (p.scheme_no ?? '') : 'points'}</td><td>−{rs(p.amount)}</td></tr>)}
+          {d.payments.filter((p) => p.method === 'dues').map((p, i) => <tr key={'d' + i}><td>Balance due</td><td>{rs(p.amount)}</td></tr>)}
+          {d.payments.some((p) => CREDIT.includes(p.method) || p.method === 'dues') && <tr className="g"><td><b style={{ color: '#1d2a2b' }}>Paid now</b></td><td><b>₹{rs(d.payments.filter((p) => ['cash', 'upi', 'card'].includes(p.method)).reduce((a, p) => a + Number(p.amount), 0))}</b></td></tr>}
         </tbody></table>
       </div>
       {d.kind === 'estimate' && <p style={{ marginTop: 12, color: '#8a6200' }}>This estimate uses today&apos;s rate and may change with the rate on the day of purchase.</p>}

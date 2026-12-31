@@ -6,13 +6,13 @@ import { rs } from '@/lib/money'
 export type Payment = 'upi' | 'cash' | 'card' | 'split'
 type Pay = { method: string; amount: number; received?: number; ref?: string }
 
-export default function PayPanel({ mode, total, shop, onClose, onComplete }: {
-  mode: Payment; total: number; shop: { name: string; upi: string | null }
+export default function PayPanel({ mode, total, billTotal, credits, allowDues, shop, onClose, onComplete }: {
+  mode: Payment; total: number; billTotal: number; credits: { label: string; amount: number }[]; allowDues: boolean; shop: { name: string; upi: string | null }
   onClose: () => void; onComplete: (p: Pay[]) => Promise<string | null>
 }) {
   const [ref, setRef] = useState('')
   const [received, setReceived] = useState(String(total))
-  const [split, setSplit] = useState({ cash: '', upi: '', card: '' })
+  const [split, setSplit] = useState({ cash: '', upi: '', card: '', dues: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -26,8 +26,9 @@ export default function PayPanel({ mode, total, shop, onClose, onComplete }: {
     try { return bwip.toSVG({ bcid: 'qrcode', text: url, scale: 4 }) } catch { return '' }
   }, [mode, shop, total, split.upi])
 
+  const methods: ('cash' | 'upi' | 'card' | 'dues')[] = allowDues ? ['cash', 'upi', 'card', 'dues'] : ['cash', 'upi', 'card']
   const recv = Number(received || 0)
-  const splitSum = Number(split.cash || 0) + Number(split.upi || 0) + Number(split.card || 0)
+  const splitSum = Number(split.cash || 0) + Number(split.upi || 0) + Number(split.card || 0) + (allowDues ? Number(split.dues || 0) : 0)
   const left = Math.round((total - splitSum) * 100) / 100
   const cashOver = (mode === 'cash' ? total : Number(split.cash || 0)) >= 200000
 
@@ -39,7 +40,7 @@ export default function PayPanel({ mode, total, shop, onClose, onComplete }: {
     if (mode === 'card') pays = [{ method: 'card', amount: total, ref }]
     if (mode === 'split') {
       if (left !== 0) { setErr(left > 0 ? `₹${rs(left)} still to collect.` : `That is ₹${rs(-left)} more than the bill.`); return }
-      pays = (['cash', 'upi', 'card'] as const).filter((m) => Number(split[m]) > 0).map((m) => ({ method: m, amount: Number(split[m]), ...(m !== 'cash' && ref ? { ref } : {}) }))
+      pays = methods.filter((m) => Number(split[m]) > 0).map((m) => ({ method: m, amount: Number(split[m]), ...(m !== 'cash' && m !== 'dues' && ref ? { ref } : {}) }))
     }
     setBusy(true)
     const e = await onComplete(pays)
@@ -56,6 +57,7 @@ export default function PayPanel({ mode, total, shop, onClose, onComplete }: {
       </div>
       <div style={{ maxWidth: 760, margin: '28px auto', padding: '0 20px' }}>
         {err && <div className="banner err" role="alert">{err}</div>}
+        {credits.length > 0 && <div className="card num" style={{ marginBottom: 14, fontSize: 13.5 }}>Bill ₹{rs(billTotal)}{credits.map((c, i) => <span key={i}> − {c.label} ₹{rs(c.amount)}</span>)} = <b>₹{rs(total)} to collect</b></div>}
         {cashOver && <div className="banner warn">Cash of ₹2,00,000 or more on one bill is not allowed by law (Income Tax s.269ST). Take the rest by UPI or card.</div>}
         {mode === 'upi' && <div className="card" style={{ display: 'flex', gap: 22, alignItems: 'center' }}>
           {qr ? <div style={{ width: 220, height: 220, background: '#fff', padding: 8 }} dangerouslySetInnerHTML={{ __html: qr.replace('<svg ', '<svg width="204" height="204" ') }} />
@@ -71,7 +73,7 @@ export default function PayPanel({ mode, total, shop, onClose, onComplete }: {
           <div style={{ fontSize: 26, fontWeight: 700, marginTop: 12, color: recv >= total ? 'var(--green)' : 'var(--maroon)' }}>{recv >= total ? `Change: ₹${rs(recv - total)}` : `Short by ₹${rs(total - recv)}`}</div>
         </div>}
         {mode === 'split' && <div className="card num">
-          {(['cash', 'upi', 'card'] as const).map((m) => <div key={m}><label className="f" htmlFor={`sp-${m}`}>{m.toUpperCase()}</label>
+          {methods.map((m) => <div key={m}><label className="f" htmlFor={`sp-${m}`}>{m === 'dues' ? 'DUES (customer pays later)' : m.toUpperCase()}</label>
             <input id={`sp-${m}`} className="in" inputMode="decimal" placeholder="0" value={split[m]} onChange={(e) => setSplit({ ...split, [m]: e.target.value.replace(/[^0-9.]/g, '') })} /></div>)}
           <div style={{ marginTop: 10, color: left === 0 ? 'var(--green)' : 'var(--muted)' }}>{left === 0 ? 'Fully collected' : left > 0 ? `Left to collect: ₹${rs(left)}` : `Over by ₹${rs(-left)}`}</div>
           {qr && <div style={{ marginTop: 12, display: 'flex', gap: 14, alignItems: 'center' }}><div style={{ width: 150, height: 150 }} dangerouslySetInnerHTML={{ __html: qr.replace('<svg ', '<svg width="150" height="150" ') }} /><span style={{ color: 'var(--muted)', fontSize: 13 }}>QR for the UPI part (₹{rs(split.upi || 0)})</span></div>}

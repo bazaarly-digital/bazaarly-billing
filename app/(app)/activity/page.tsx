@@ -25,6 +25,19 @@ function describe(r: Row): string {
     case 'bill.price_changed': return `Bill ${d.bill_no}, ${d.tag}: VA ${d.va_pct?.old}% → ${d.va_pct?.new}%, making ${d.making?.old} → ${d.making?.new}`
     case 'settings.changed': return 'Changed settings: ' + Object.keys(d.changes ?? {}).join(', ')
     case 'bill_no.set': return `Next bill number set from ${d.old} to ${d.new}`
+    case 'customer.added': return `Added customer ${d.name}`
+    case 'customer.changed': return `Changed customer ${d.name}: ` + Object.entries(d.changes ?? {}).map(([k, v]: any) => `${k} ${v.old ?? '—'} → ${v.new ?? '—'}`).join(', ')
+    case 'points.adjusted': return `Points ${d.change > 0 ? '+' : ''}${d.change}: ${d.reason}`
+    case 'dues.collected': return `Dues ₹${Number(d.amount).toLocaleString('en-IN')} collected by ${d.method} (₹${Number(d.left).toLocaleString('en-IN')} left)`
+    case 'old_gold.taken': return `Old gold voucher ${d.voucher_no}: ${d.fine_g} g fine, ₹${Number(d.value).toLocaleString('en-IN')}${Number(d.value) !== Number(d.computed) ? ` (worked out ₹${Number(d.computed).toLocaleString('en-IN')})` : ''}`
+    case 'old_gold.paid_out': return `Old gold ${d.voucher_no} paid out ₹${Number(d.amount).toLocaleString('en-IN')} by ${d.method}`
+    case 'old_gold.cancelled': return `Old gold ${d.voucher_no} cancelled: ${d.reason}`
+    case 'plan.added': return `Added scheme plan ${d.plan?.name}`
+    case 'plan.changed': return `Changed scheme plan ${d.name}: ` + Object.entries(d.changes ?? {}).map(([k, v]: any) => `${k} ${v.old} → ${v.new}`).join(', ')
+    case 'scheme.joined': return `Scheme ${d.scheme_no} joined (${d.plan})`
+    case 'scheme.paid': return `Scheme ${d.scheme_no}: ${d.instalments} instalment(s), ₹${Number(d.amount).toLocaleString('en-IN')} by ${d.method}`
+    case 'scheme.ready': return `Scheme ${d.scheme_no} fully paid, ready to use`
+    case 'scheme.closed_early': return `Scheme ${d.scheme_no} closed early: ${d.reason}`
     default: return r.action
   }
 }

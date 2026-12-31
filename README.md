@@ -10,7 +10,7 @@ Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It u
 | 1 | Login, Owner / Manager / Cashier roles, Today's rates, own purities, Staff, Activity log | **built, on branch `step-1-rates-staff`** |
 | 2 | Item names and pieces (tag, weights, VA, making, HUID), barcode tags, stock list | **built, on branch `step-2-stock`** |
 | 3 | Billing, payments, bill numbers, thermal receipt, A4 invoice, estimate, held bills, Settings, delete a bill with a reason | **built, on branch `step-3-billing`** |
-| 4 | Old gold, gold schemes, customers and dues | |
+| 4 | Customers, loyalty points and tiers, dues (khata), old gold vouchers, gold savings schemes | **built, on branch `step-4-customers`** |
 | 5 | Day close, reports | |
 | 6 | Importer for the SuprBill backup file | |
 
@@ -36,6 +36,14 @@ Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It u
 | Give a discount | any | any | up to the limit in Settings |
 | Delete a bill (number kept, marked Deleted, pieces back in stock) | ✓ | ✓ | |
 | Settings, next bill number | ✓ | | |
+| Customers: add, edit, collect dues | ✓ | ✓ | ✓ |
+| Leave part of a bill as dues | ✓ | ✓ | |
+| Adjust points by hand | ✓ | | |
+| Take old gold (agree a value above the worked-out value) | ✓ (✓) | ✓ (✓) | ✓ (no) |
+| Pay out or cancel an old gold voucher | ✓ | ✓ | |
+| Scheme plans | ✓ | | |
+| Join a scheme, take instalments | ✓ | ✓ | ✓ |
+| Close a scheme early (no bonus) | ✓ | ✓ | |
 
 These rules are enforced in the database, not only on screen. Nobody can change or delete the activity log, not even the server key.
 
@@ -48,6 +56,15 @@ These rules are enforced in the database, not only on screen. Nobody can change 
 - Bills are never removed. Deleting marks a bill Deleted with a reason; its number stays.
 - Payments must add up to the bill. Cash of ₹2,00,000 or more on one bill is refused (Income Tax s.269ST). Bills above ₹2,00,000 need the customer's name and PAN (rule 114B).
 - Held bills are kept on that computer only.
+
+## Customers, old gold and schemes (step 4)
+- A customer is saved by mobile number from a bill, an old gold voucher or a scheme.
+- **Old gold:** net = gross − stone − less; fine = net × touch %; value = fine × today's pure (24K / silver 999) rate, less deduction % and less ₹, rounded down. Voucher numbers run OG/2627/0001 per financial year. A voucher is used on a bill for the same customer, or paid out by the owner or a manager.
+- **Schemes:** the owner sets plans (monthly amount, months, bonus as extra instalments or a fixed ₹). Running schemes keep the terms they joined on. When every instalment is paid the bonus is added and the balance can be used on a bill. Numbers run GS-0001.
+- **Points:** off until Settings has "points per ₹100" above 0. Earned on the bill total less points used; used as payment on a later bill. Tiers are by spend in the last 12 months.
+- **Dues:** part of a bill can be left as dues by the owner or a manager (name and mobile needed). Any staff can take a dues payment.
+- Deleting a bill gives back old gold, scheme money and points, and cancels its dues. A bill whose dues were partly paid cannot be deleted until that money is returned.
+- Money records (payments, points, old gold, schemes, dues) can never be deleted, not even with the server key.
 
 ## Barcode tags
 Tags print at 95 × 15 mm (jewellery tail tags, TSC printer). The first ~60 mm holds a Code 128 barcode of the tag number, the item name, purity, gross and net weight and HUID; the rest is the tail. Check the layout on the shop's own label roll before the first big print.

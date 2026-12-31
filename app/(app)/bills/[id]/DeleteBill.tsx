@@ -15,7 +15,7 @@ export default function DeleteBill({ id, no, total }: { id: string; no: string; 
   return (
     <div className="card" style={{ marginTop: 14, borderColor: '#e7b9c5', maxWidth: 760 }}>
       <b>Delete bill {no}?</b>
-      <p className="sub" style={{ marginTop: 4 }}>₹{rs(total)}. The pieces go back to stock and the money shows as refunded. The bill stays in the list marked Deleted, because GST needs every number. This is saved in the activity log.</p>
+      <p className="sub" style={{ marginTop: 4 }}>₹{rs(total)}. The pieces go back to stock; old gold, scheme money and points go back to the customer; dues are cancelled. The bill stays in the list marked Deleted, because GST needs every number. This is saved in the activity log.</p>
       {err && <div className="banner err">{err}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{REASONS.map((r) => <button key={r} className="btn" style={{ padding: '6px 12px', fontSize: 13 }} onClick={() => setWhy(r)}>{r}</button>)}</div>
       <label className="f" htmlFor="why">Why</label><input id="why" className="in" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Tap a reason above, or type it" />

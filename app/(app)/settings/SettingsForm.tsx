@@ -6,8 +6,9 @@ import { INDIAN_STATES } from '@/lib/money'
 
 export default function SettingsForm({ shop, fy, nextNo }: { shop: any; fy: string; nextNo: number }) {
   const router = useRouter()
-  const [f, setF] = useState<Record<string, string>>(Object.fromEntries(['shop_name', 'address', 'phone', 'gstin', 'pan', 'state_code', 'upi_id', 'terms', 'bill_prefix', 'cashier_discount_limit'].map((k) => [k, shop?.[k] == null ? '' : String(shop[k])])))
+  const [f, setF] = useState<Record<string, string>>(Object.fromEntries(['shop_name', 'address', 'phone', 'gstin', 'pan', 'state_code', 'upi_id', 'terms', 'bill_prefix', 'cashier_discount_limit', 'og_deduction_pct', 'points_per_100', 'point_value', 'points_min_redeem'].map((k) => [k, shop?.[k] == null ? '' : String(shop[k])])))
   const [next, setNext] = useState(String(nextNo))
+  const [tiers, setTiers] = useState<{ name: string; min_spend: string }[]>((shop?.tiers ?? []).map((t: any) => ({ name: t.name, min_spend: String(t.min_spend) })))
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const set = (k: string, v: string) => setF({ ...f, [k]: v })
 
@@ -16,7 +17,7 @@ export default function SettingsForm({ shop, fy, nextNo }: { shop: any; fy: stri
     const st = INDIAN_STATES.find(([c]) => c === f.state_code)
     if (f.gstin && st && f.gstin.slice(0, 2) !== st[0]) { setMsg({ ok: false, text: `The GSTIN starts with ${f.gstin.slice(0, 2)} but the state code is ${st[0]}. Check both.` }); return }
     const sb = supabaseBrowser()
-    const { error } = await sb.rpc('eb_save_shop', { p: { ...f, state_name: st?.[1] ?? '' } })
+    const { error } = await sb.rpc('eb_save_shop', { p: { ...f, state_name: st?.[1] ?? '', tiers: tiers.filter((t) => t.name.trim()).map((t) => ({ name: t.name.trim(), min_spend: Number(t.min_spend || 0) })) } })
     if (error) {
       const m = error.message
       setMsg({ ok: false, text: m.includes('gstin_check') ? 'GSTIN must be 15 characters, starting with the 2-digit state code.' : m.includes('pan_check') ? 'PAN must look like ABCDE1234F.' : m.includes('upi_id_check') ? 'UPI ID must look like name@bank.' : m.includes('bill_prefix') ? 'Bill prefix must be 1 to 6 letters.' : m })
@@ -65,6 +66,22 @@ export default function SettingsForm({ shop, fy, nextNo }: { shop: any; fy: stri
         <b>Discounts</b>
         <div style={{ maxWidth: 280 }}>{inp('cashier_discount_limit', 'Most a cashier can give on one bill (₹)', '0')}</div>
         <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 8 }}>The owner and managers can give any discount. Every discount shows in the activity log.</p>
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <b>Old gold</b>
+        <div style={{ maxWidth: 280 }}>{inp('og_deduction_pct', 'Usual deduction % (can be changed on each voucher)', '0')}</div>
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <b>Loyalty points</b>
+        <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 4 }}>Points are off while &quot;points per ₹100&quot; is 0. Customers earn on the bill total (less any points used) and can use points as payment on a later bill.</p>
+        <div className="grid3">{inp('points_per_100', 'Points earned per ₹100', '0')}{inp('point_value', 'Value of 1 point (₹)', '1')}{inp('points_min_redeem', 'Fewest points that can be used', '0')}</div>
+        {Number(f.points_per_100) > 0 && Number(f.point_value) > 0 && <p className="num" style={{ marginTop: 10, background: 'var(--goldbg)', borderRadius: 10, padding: '8px 12px', fontSize: 13 }}>A ₹1,00,000 bill earns {Math.floor(1000 * Number(f.points_per_100))} points, worth ₹{(Math.floor(1000 * Number(f.points_per_100)) * Number(f.point_value)).toLocaleString('en-IN')} on a later bill ({(Number(f.points_per_100) * Number(f.point_value)).toFixed(2)}% back).</p>}
+        <label className="f">Tiers (by spend in the last 12 months)</label>
+        {tiers.map((t, i) => <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
+          <input className="in" aria-label={`Tier ${i + 1} name`} placeholder="Gold" value={t.name} onChange={(e) => setTiers(tiers.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
+          <input className="in num" aria-label={`Tier ${i + 1} spend`} placeholder="From ₹" inputMode="numeric" value={t.min_spend} onChange={(e) => setTiers(tiers.map((x, j) => j === i ? { ...x, min_spend: e.target.value.replace(/\D/g, '') } : x))} />
+          <button type="button" className="btn" onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>×</button></div>)}
+        <button type="button" className="btn" style={{ padding: '6px 12px', fontSize: 13 }} onClick={() => setTiers([...tiers, { name: '', min_spend: '' }])}>+ Add tier</button>
       </div>
       <button className="btn pri" style={{ marginTop: 16 }}>Save settings</button>
     </form>
