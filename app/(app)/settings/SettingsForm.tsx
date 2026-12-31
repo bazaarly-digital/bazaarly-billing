@@ -4,10 +4,10 @@ import { useRouter } from 'next/navigation'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import { INDIAN_STATES } from '@/lib/money'
 
-export default function SettingsForm({ shop, fy, nextNo }: { shop: any; fy: string; nextNo: number }) {
+export default function SettingsForm({ shop, fy, nextNo, branch, multiBranch }: { shop: any; fy: string; nextNo: number | null; branch: any; multiBranch: boolean }) {
   const router = useRouter()
   const [f, setF] = useState<Record<string, string>>(Object.fromEntries(['shop_name', 'address', 'phone', 'gstin', 'pan', 'state_code', 'upi_id', 'terms', 'bill_prefix', 'cashier_discount_limit', 'og_deduction_pct', 'points_per_100', 'point_value', 'points_min_redeem'].map((k) => [k, shop?.[k] == null ? '' : String(shop[k])])))
-  const [next, setNext] = useState(String(nextNo))
+  const [next, setNext] = useState(String(nextNo ?? 1))
   const [linkOn, setLinkOn] = useState<boolean>(shop?.bill_link_on ?? true)
   const [tiers, setTiers] = useState<{ name: string; min_spend: string }[]>((shop?.tiers ?? []).map((t: any) => ({ name: t.name, min_spend: String(t.min_spend) })))
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -24,7 +24,7 @@ export default function SettingsForm({ shop, fy, nextNo }: { shop: any; fy: stri
       setMsg({ ok: false, text: m.includes('gstin_check') ? 'GSTIN must be 15 characters, starting with the 2-digit state code.' : m.includes('pan_check') ? 'PAN must look like ABCDE1234F.' : m.includes('upi_id_check') ? 'UPI ID must look like name@bank.' : m.includes('bill_prefix') ? 'Bill prefix must be 1 to 6 letters.' : m })
       return
     }
-    if (Number(next) !== nextNo) {
+    if (nextNo !== null && Number(next) !== nextNo) {
       const r = await sb.rpc('eb_set_next_bill_no', { p_next: Number(next) })
       if (r.error) { setMsg({ ok: false, text: r.error.message }); return }
     }
@@ -33,7 +33,7 @@ export default function SettingsForm({ shop, fy, nextNo }: { shop: any; fy: stri
   const inp = (k: string, label: string, ph = '', up = false) => (
     <div><label className="f" htmlFor={`s-${k}`}>{label}</label>
       <input id={`s-${k}`} className="in" placeholder={ph} value={f[k]} onChange={(e) => set(k, up ? e.target.value.toUpperCase() : e.target.value)} /></div>)
-  const prefix = (f.bill_prefix || 'GST').toUpperCase()
+  const prefix = (branch?.bill_prefix || f.bill_prefix || 'GST').toUpperCase()
   return (
     <form onSubmit={save} style={{ maxWidth: 860 }}>
       <h1>Settings</h1>
@@ -58,8 +58,9 @@ export default function SettingsForm({ shop, fy, nextNo }: { shop: any; fy: stri
         <b>Bill numbers</b>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
           {inp('bill_prefix', 'Prefix', 'GST', true)}
-          <div><label className="f" htmlFor="s-next">Next bill number this year</label><input id="s-next" className="in num" inputMode="numeric" value={next} onChange={(e) => setNext(e.target.value.replace(/\D/g, ''))} /></div>
-          <div><label className="f">Next bill will be</label><div className="in num" style={{ background: 'var(--bg)' }}>{prefix}/{fy}/{String(Number(next) || 1).padStart(5, '0')}</div></div>
+          {nextNo === null ? <p style={{ fontSize: 13, color: 'var(--muted)', gridColumn: 'span 2' }}>Each branch has its own bill numbers. Pick a branch in the top bar to change its next bill number.</p> : <>
+          <div><label className="f" htmlFor="s-next">Next bill number this year{multiBranch && branch ? ` (${branch.name})` : ''}</label><input id="s-next" className="in num" inputMode="numeric" value={next} onChange={(e) => setNext(e.target.value.replace(/\D/g, ''))} /></div>
+          <div><label className="f">Next bill will be</label><div className="in num" style={{ background: 'var(--bg)' }}>{prefix}/{fy}/{String(Number(next) || 1).padStart(5, '0')}</div></div></>}
         </div>
         <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 8 }}>Coming from other software? Set the next number to carry on its series. The number can only move forward, never back. A new series starts each April.</p>
       </div>

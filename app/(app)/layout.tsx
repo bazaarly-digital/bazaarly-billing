@@ -4,18 +4,20 @@ import { loadRates } from '@/lib/rates'
 import { inr } from '@/lib/format'
 import Tabs from '@/components/Tabs'
 import SignOut from '@/components/SignOut'
+import BranchSwitch from '@/components/BranchSwitch'
+import { loadBranches } from '@/lib/branch'
 
 export const dynamic = 'force-dynamic'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff()
-  const { purities, todayRates } = await loadRates(0)
+  const [{ purities, todayRates }, br] = await Promise.all([loadRates(0), loadBranches()])
   const shown = purities.filter((p) => p.is_base || p.code === '22K')
   return (
     <>
       <header className="top">
         <Link href="/rates" className="logo"><i>e</i>Ease Bill</Link>
-        {process.env.NEXT_PUBLIC_SHOP_NAME && <div className="shop">{process.env.NEXT_PUBLIC_SHOP_NAME}</div>}
+        <BranchSwitch shopName={br.shopName} list={br.list} current={br.current} canAll={br.canAll} branchCount={br.branchCount} />
         <div className="chips num">
           {shown.map((p) => {
             const r = todayRates.find((x) => x.purity_id === p.id)

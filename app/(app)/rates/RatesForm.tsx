@@ -6,11 +6,12 @@ import { inr, purityName } from '@/lib/format'
 import type { Purity, Rate } from '@/lib/rates'
 import type { Role } from '@/lib/staff'
 
-type Props = { today: string; purities: Purity[]; rates: Rate[]; todayRates: Rate[]; missing: Purity[]; role: Role; noAccess: boolean }
+type Props = { today: string; purities: Purity[]; rates: Rate[]; todayRates: Rate[]; missing: Purity[]; role: Role; noAccess: boolean; branchOwn: boolean; branchName: string | null; multiBranch: boolean }
 
 const DOT: Record<string, string> = { gold: '#d4a017', silver: '#a9b4b8', platinum: '#8b9aa3' }
 
-export default function RatesForm({ today, purities, rates, todayRates, missing, role, noAccess }: Props) {
+export default function RatesForm({ today, purities, rates, todayRates, missing, role, noAccess, branchOwn, branchName, multiBranch }: Props) {
+  const [branchOnly, setBranchOnly] = useState(branchOwn)
   const router = useRouter()
   const canEdit = role === 'owner' || role === 'manager'
   const prevByPurity = useMemo(() => {
@@ -55,7 +56,7 @@ export default function RatesForm({ today, purities, rates, todayRates, missing,
     setBusy(true); setMsg(null)
     const list = purities.filter((p) => vals[p.id] !== '').map((p) => ({ purity_id: p.id, rate: Number(vals[p.id]) }))
     if (list.some((x) => !(x.rate > 0))) { setMsg({ kind: 'err', text: 'Every rate must be more than 0.' }); setBusy(false); return }
-    const { data, error } = await supabaseBrowser().rpc('eb_save_rates', { p_rates: list })
+    const { data, error } = await supabaseBrowser().rpc('eb_save_rates', { p_rates: list, p_branch_only: multiBranch && branchOnly })
     setBusy(false)
     if (error) { setMsg({ kind: 'err', text: error.message }); return }
     setMsg({ kind: 'ok', text: data ? `Saved ${data} rate${data === 1 ? '' : 's'} for today.` : 'No changes to save.' })
@@ -105,6 +106,11 @@ export default function RatesForm({ today, purities, rates, todayRates, missing,
           })}
           {role === 'owner' && <AddPurity onAdded={() => router.refresh()} />}
         </div>
+        {canEdit && multiBranch && branchName && <div className="card" style={{ marginTop: 18, padding: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={branchOnly} onChange={(e) => setBranchOnly(e.target.checked)} /> Only for <b>{branchName}</b> today (other branches keep the shop&apos;s rate)</label>
+          {branchOwn && <button className="btn" type="button" disabled={busy} onClick={async () => { setBusy(true); const { error } = await supabaseBrowser().rpc('eb_clear_branch_rates'); setBusy(false); if (error) setMsg({ kind: 'err', text: error.message }); else { setBranchOnly(false); setMsg({ kind: 'ok', text: `${branchName} now uses the shop's rate.` }); router.refresh() } }}>Use the shop&apos;s rate</button>}
+        </div>}
+        {branchOwn && <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 8 }}>These are {branchName}&apos;s own rates for today.</p>}
         {canEdit && <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
           <button className="btn" onClick={copyYesterday} type="button">Copy last rates</button>
           <button className="btn pri" onClick={save} disabled={busy} type="button">{busy ? 'Saving…' : "Save today's rates"}</button>

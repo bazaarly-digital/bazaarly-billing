@@ -4,11 +4,14 @@ import { supabaseServer } from '@/lib/supabase-server'
 import { toNum, ITEM_NUMS, type Item } from '@/lib/stock'
 import type { Purity } from '@/lib/rates'
 import PieceForm from '../PieceForm'
+import { loadBranches } from '@/lib/branch'
+import NeedBranch from '@/components/NeedBranch'
 
 export const dynamic = 'force-dynamic'
 
 export default async function NewPiece() {
   await requireStaff(['owner', 'manager'])
+  if (!(await loadBranches()).current) return <NeedBranch what="add stock" />
   const sb = supabaseServer()
   const [{ data: items }, { data: purities }] = await Promise.all([
     sb.from('eb_items').select('*').order('name'), sb.from('eb_purities').select('*').order('sort')])

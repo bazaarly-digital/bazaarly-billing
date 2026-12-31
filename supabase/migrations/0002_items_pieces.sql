@@ -4,8 +4,9 @@
 
 -- ── Item names: the group a piece belongs to ────────────────────────
 create table if not exists public.eb_items (
+  shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
   id             uuid primary key default gen_random_uuid(),
-  name           text not null unique check (length(trim(name)) between 1 and 60),
+  name           text not null check (length(trim(name)) between 1 and 60),
   category       text,
   hsn            text check (hsn is null or hsn ~ '^[0-9]{4,8}$'),
   gst_pct        numeric(5,2) not null default 3 check (gst_pct >= 0 and gst_pct <= 28),
@@ -14,18 +15,22 @@ create table if not exists public.eb_items (
   making_type    text not null default 'per_g' check (making_type in ('per_g','fixed','pct')),
   making_value   numeric(12,2) not null default 0 check (making_value >= 0),
   va_pct         numeric(6,2) not null default 0 check (va_pct >= 0 and va_pct <= 100),
-  barcode_prefix text not null unique check (barcode_prefix ~ '^[A-Z]{2,8}$'),
+  barcode_prefix text not null check (barcode_prefix ~ '^[A-Z]{2,8}$'),
   next_seq       int not null default 1 check (next_seq > 0),
   active         boolean not null default true,
   created_at     timestamptz not null default now(),
   check (pricing = 'mrp' or purity_id is not null)
 );
+create unique index if not exists eb_items_name on public.eb_items(shop_id, name);
+create unique index if not exists eb_items_prefix on public.eb_items(shop_id, barcode_prefix);
 
 -- ── Pieces: one row per physical piece with its own tag ─────────────
 create table if not exists public.eb_pieces (
+  shop_id     uuid not null default public.eb_shop_id() references public.eb_shop(id) on delete restrict,
   id           uuid primary key default gen_random_uuid(),
   item_id      uuid not null references public.eb_items(id) on delete restrict,
-  tag          text not null unique,
+  branch_id    uuid not null default public.eb_branch_id() references public.eb_branches(id),
+  tag          text not null,
   old_tag      text,
   gross_g      numeric(10,3) check (gross_g is null or gross_g > 0),
   stone_g      numeric(10,3) not null default 0 check (stone_g >= 0),
@@ -38,12 +43,14 @@ create table if not exists public.eb_pieces (
   mrp          numeric(12,2) check (mrp is null or mrp > 0),
   photo_url    text,
   notes        text,
-  status       text not null default 'in_stock' check (status in ('in_stock','sold','removed')),
+  status       text not null default 'in_stock' check (status in ('in_stock','sold','removed','in_transit')),
   created_at   timestamptz not null default now(),
   created_by   uuid references auth.users(id) on delete set null,
   check (net_g is null or gross_g is null or net_g <= gross_g)
 );
-create unique index if not exists eb_pieces_huid_unique on public.eb_pieces(huid) where huid is not null and status <> 'removed';
+create unique index if not exists eb_pieces_tag on public.eb_pieces(shop_id, tag);
+create unique index if not exists eb_pieces_huid_unique on public.eb_pieces(shop_id, huid) where huid is not null and status <> 'removed';
+create index if not exists eb_pieces_shop on public.eb_pieces(shop_id, branch_id);
 create index if not exists eb_pieces_item on public.eb_pieces(item_id);
 create index if not exists eb_pieces_status on public.eb_pieces(status);
 create index if not exists eb_pieces_old_tag on public.eb_pieces(old_tag);
@@ -90,6 +97,12 @@ begin
   return v_id;
 end $$;
 
+-- Is a tag already used anywhere in the shop (any branch)? Tags are unique per shop.
+create or replace function public.eb_tag_taken(p_tag text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.eb_pieces where shop_id = public.eb_shop_id() and tag = p_tag)
+$$;
+
 -- ── Add a piece: tag number comes from the item's prefix ────────────
 create or replace function public.eb_add_piece(p jsonb) returns table(id uuid, tag text)
 language plpgsql security definer set search_path = public as $$
@@ -98,6 +111,7 @@ declare v_item public.eb_items; v_seq int; v_tag text; v_id uuid;
   v_net numeric := public.eb_j_num(p,'net_g');
 begin
   if not public.eb_can_manage_stock() then raise exception 'Only the owner or a manager can add stock'; end if;
+  perform public.eb_need_branch();
   select * into v_item from public.eb_items where eb_items.id = (p->>'item_id')::uuid and active for update;
   if v_item.id is null then raise exception 'Pick an item name'; end if;
   if v_item.pricing = 'weight' then
@@ -109,7 +123,7 @@ begin
   end if;
   update public.eb_items set next_seq = next_seq + 1 where eb_items.id = v_item.id returning next_seq - 1 into v_seq;
   v_tag := v_item.barcode_prefix || lpad(v_seq::text, 4, '0');
-  while exists (select 1 from public.eb_pieces where eb_pieces.tag = v_tag) loop   -- e.g. imported tags
+  while public.eb_tag_taken(v_tag) loop   -- e.g. imported tags, or a tag now in another branch
     update public.eb_items set next_seq = next_seq + 1 where eb_items.id = v_item.id returning next_seq - 1 into v_seq;
     v_tag := v_item.barcode_prefix || lpad(v_seq::text, 4, '0');
   end loop;
@@ -121,7 +135,7 @@ begin
     coalesce(public.eb_j_text(p,'making_type'), v_item.making_type),
     case when v_item.pricing='weight' then coalesce(public.eb_j_num(p,'making_value'), v_item.making_value) else 0 end,
     upper(public.eb_j_text(p,'huid')), case when v_item.pricing='mrp' then public.eb_j_num(p,'mrp') end,
-    public.eb_j_text(p,'notes'), auth.uid())
+    public.eb_j_text(p,'notes'), public.eb_uid())
   returning eb_pieces.id into v_id;
   perform public.eb_log('piece.added', jsonb_build_object('piece_id', v_id, 'tag', v_tag, 'item', v_item.name, 'net_g', v_net));
   return query select v_id, v_tag;

@@ -28,8 +28,8 @@ export default function ItemsEditor({ items, purities, inStock, canEdit }: { ite
     const { error } = await supabaseBrowser().rpc('eb_save_item', { p: f })
     setBusy(false)
     if (error) {
-      const t = error.message.includes('eb_items_barcode_prefix_key') ? 'That barcode prefix is already used by another item.'
-        : error.message.includes('eb_items_name_key') ? 'An item with that name already exists.'
+      const t = error.message.includes('eb_items_prefix') ? 'That barcode prefix is already used by another item.'
+        : error.message.includes('eb_items_name') ? 'An item with that name already exists.'
         : error.message.includes('barcode_prefix_check') ? 'Barcode prefix must be 2 to 8 letters (A–Z).'
         : error.message.includes('hsn_check') ? 'HSN must be 4 to 8 digits.' : error.message
       setMsg({ ok: false, text: t }); return

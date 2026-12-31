@@ -46,6 +46,7 @@ export default async function StockPage({ searchParams }: { searchParams: { q?: 
         <div><h1>Stock</h1><p className="sub" style={{ marginBottom: 0 }}>Every piece with its own tag. {canEdit ? 'Add pieces, change them, or print tags.' : 'Only the owner or a manager can change stock.'}</p></div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
           <Link className="btn" href="/stock/items">Item names</Link>
+          <Link className="btn" href="/stock/transfers">Transfers</Link>
           {canEdit && <Link className="btn pri" href="/stock/new">+ New piece</Link>}
         </div>
       </div>

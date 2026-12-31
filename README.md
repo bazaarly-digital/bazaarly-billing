@@ -2,7 +2,7 @@
 
 Jewellery billing and stock app by Bazaarly Digital Technology.
 
-Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It uses the **same Supabase project as the shop's online store** (bazaarly-store), so the shop has one stock list. Every Ease Bill table name starts with `eb_`.
+**One Ease Bill system serves every shop** (decision 107): one Supabase project and one Vercel project on Bazaarly's own accounts, at easebill.in. Shops do not share anything: every record carries its `shop_id`, and the database itself keeps each login inside the shop it works in (see *Keeping shops apart*). Every Ease Bill table name starts with `eb_`.
 
 ## Build status
 | Step | What | Status |
@@ -12,14 +12,35 @@ Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It u
 | 3 | Billing, payments, bill numbers, thermal receipt, A4 invoice, estimate, held bills, Settings, delete a bill with a reason | **built, on branch `step-3-billing`** |
 | 4 | Customers, loyalty points and tiers, dues (khata), old gold vouchers, gold savings schemes | **built, on branch `step-4-customers`** |
 | 5 | Day close with cash count and cash out, reports (day, month, GST, items, stock) with Excel download, customer bill link | **built, on branch `step-5-dayclose`** |
+| S1 | Many shops in one system (shop fence in the database), one login = one shop, branches with their own stock, bill numbers and day close, stock transfers, branch rate | **built, on branch `s1-many-shops`** |
 | 6 | Importer for the SuprBill backup file | |
 
-## Set up for a shop
-1. In the shop's Supabase SQL editor, run each file in `supabase/migrations/` in number order. They are safe to run again.
-2. On Vercel, import this repo and set the variables from `.env.example`. Use the same project URL and keys as the shop's store.
-3. Open the app and sign in with the store's admin login. The first time, it asks for your name and makes you the **Owner**.
-4. Owner → **Settings**: shop name, GSTIN, state, UPI ID, invoice terms, and the next bill number (to carry on from old software).
-5. Owner → **Staff** adds Manager and Cashier logins.
+## Set up the system (once)
+1. In Ease Bill's Supabase SQL editor, run each file in `supabase/migrations/` in number order. They are safe to run again. **`0099_shop_isolation.sql` must always run last**, and again after any new migration.
+2. On Vercel, import this repo and set the variables from `.env.example`.
+
+## A new shop
+1. The owner signs in (sign-up with mobile OTP comes in S2). A login with no shop sees **Create your shop**; they become its **Owner**.
+2. Owner → **Settings**: shop name, GSTIN, state, UPI ID, invoice terms, and the next bill number (to carry on from old software).
+3. Owner → **Staff** adds Manager and Cashier logins, and picks the branch each one works in. A login belongs to one shop only: an email already working in another shop is refused.
+4. Owner → **Settings → Branches** adds a branch (Pro plan: 2 included, more as an add-on; Starter and Standard: 1).
+
+## Branches (decision 109)
+- **Shared by all branches:** customers, points and tiers, dues, schemes, old gold vouchers, item names, purities, settings.
+- **Each branch has its own:** stock, bills, bill numbers (e.g. `GST/2627/00001` at Main and `TPT/2627/00001` at Tirupati), day close and cash out. A branch can have its own address, phone, GSTIN and state; empty fields use the shop's.
+- **Rates:** one rate for the shop. On the Rates page a branch can tick *Only for this branch* for the day, and go back with *Use the shop's rate*.
+- **Stock transfers** (Stock → Transfers): owner or manager sends pieces by tag; they are *in transit* and cannot be billed until someone at the other branch presses *Receive*. The sending branch can cancel with a reason before that.
+- **Who sees what:** cashiers and managers work in their own branch. The owner, and managers given *all branches*, switch branch in the top bar or pick *All branches* to look at everything; billing, adding stock, old gold and day close need one branch chosen.
+- A branch with stock cannot be closed, the first branch cannot be closed, and a branch's bill prefix cannot change once it has bills.
+
+## Keeping shops apart
+- Every `eb_` table has `shop_id`. `eb_shop_id()` is the signed-in login's shop; `eb_role()` is their role; `eb_branch_id()` is the branch they are working in (null in *All branches*).
+- Stock, bills, bill lines, bill payments, bill numbers, day closes and cash out also have `branch_id`, and functions only see the current branch's rows. Shared records that happen at a counter (old gold, payouts, scheme and dues payments, the activity log) record the branch without being fenced by it.
+- Screens read tables directly, and row level security only returns rows of that shop.
+- All changes go through database functions that run as the role `eb_api`. That role cannot get around row level security, so a function can only read or change rows of the caller's shop, and new rows are stamped with it.
+- 19 functions run as the database owner because they must look past one shop or one branch, and each names the shop in every query: who is signed in and where (`eb_uid`, `eb_shop_id`, `eb_role`, `eb_staff_name`, `eb_all_branches`, `eb_branch_id`, `eb_need_branch`), `eb_create_shop`, `eb_my_branches`, `eb_set_branch`, `eb_save_branch`, `eb_link_staff`, the server-only `eb_user_id_by_email`, the public bill link `eb_public_bill`, dues across branches `eb_dues_balance`, tag numbers across branches `eb_tag_taken`, and the three stock transfer functions. The list is in `0099_shop_isolation.sql`.
+- Numbers count per shop: tag numbers, old gold, scheme and transfer numbers. Bill numbers count per branch. Item names, tag prefixes, purities and customer mobiles are unique inside a shop, not across shops.
+- The server's service key is only used to create staff logins; linking a login to a shop uses the owner's own session.
 
 ## Who can do what
 | | Owner | Manager | Cashier |
@@ -28,6 +49,11 @@ Each shop runs its own copy on the shop's own Supabase and Vercel accounts. It u
 | Set today's rates | ✓ | ✓ | |
 | Add a purity (e.g. Silver 80%) | ✓ | | |
 | Add or turn off staff | ✓ | | |
+| Add or change branches | ✓ | | |
+| Switch branch / see All branches | ✓ | if given *all branches* | |
+| Send stock to another branch, cancel a transfer | ✓ | ✓ | |
+| Receive a transfer at their branch | ✓ | ✓ | ✓ |
+| Set a rate only for their branch | ✓ | ✓ | |
 | See the activity log | ✓ | ✓ | |
 | See stock | ✓ | ✓ | ✓ |
 | Add item names and pieces, change or remove pieces, print tags | ✓ | ✓ | |
