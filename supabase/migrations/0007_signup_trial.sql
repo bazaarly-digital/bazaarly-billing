@@ -46,7 +46,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   if p_plan not in ('starter','standard','pro') then raise exception 'Plan must be starter, standard or pro'; end if;
   if p_plan <> 'pro' and coalesce(p_extra_branches, 0) > 0 then raise exception 'Extra branches are for the Pro plan'; end if;
-  update public.eb_shop set plan = p_plan, paid_until = p_paid_until,
+  update public.eb_shop set plan = p_plan, paid_until = p_paid_until, extra_branches = case when p_plan = 'pro' then greatest(coalesce(p_extra_branches, 0), 0) else 0 end,
          branch_limit = case when p_plan = 'pro' then 2 + greatest(coalesce(p_extra_branches, 0), 0) else 1 end, updated_at = now()
    where id = p_shop;
   if not found then raise exception 'Shop not found'; end if;

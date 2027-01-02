@@ -408,6 +408,7 @@ declare v_shop uuid := public.eb_shop_id(); v_cur public.eb_staff; v_branch uuid
 begin
   if public.eb_role() is distinct from 'owner' then raise exception 'Only the owner can add staff'; end if;
   perform public.eb_shop_writable();   -- not while the shop is read-only (0007)
+  perform public.eb_check_staff_room(p_user);   -- the plan's staff limit (0008)
   if p_role not in ('manager','cashier') then raise exception 'Pick Manager or Cashier'; end if;
   if length(trim(coalesce(p_name, ''))) not between 1 and 60 then raise exception 'Enter a name (up to 60 letters)'; end if;
   v_branch := coalesce(p_branch, (select id from public.eb_branches where shop_id = v_shop and active order by created_at limit 1));
@@ -435,6 +436,7 @@ language plpgsql security definer set search_path = public as $$
 declare v_name text;
 begin
   if public.eb_role() is distinct from 'owner' then raise exception 'Only the owner can change staff'; end if;
+  if p_active then perform public.eb_check_staff_room(p_user); end if;   -- the plan's staff limit (0008)
   update public.eb_staff set active = p_active where user_id = p_user and shop_id = public.eb_shop_id() and role <> 'owner' returning name into v_name;
   if v_name is null then raise exception 'Staff not found'; end if;
   perform public.eb_log(case when p_active then 'staff.enabled' else 'staff.disabled' end, jsonb_build_object('name', v_name));

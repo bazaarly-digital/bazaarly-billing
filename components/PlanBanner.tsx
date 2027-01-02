@@ -12,7 +12,9 @@ export default function PlanBanner({ a, owner }: { a: Access | null; owner: bool
     <div className="banner warn" style={{ margin: '12px 32px 0' }}>
       <span><b>Free trial: {a.days_left} day{a.days_left === 1 ? '' : 's'} left</b> (until {dateIN(a.ends_at)}). Every Pro feature is included. <Link href="/plans">See plans</Link></span>
     </div>)
-  if (owner && a.days_left <= 5) return (
-    <div className="banner warn" style={{ margin: '12px 32px 0' }}><span>Your plan renews on {dateIN(a.ends_at)}. <Link href="/plans">See plans</Link></span></div>)
+  if (owner && a.autopay_status === 'halted') return (
+    <div className="banner err" style={{ margin: '12px 32px 0' }}><span><b>Auto-pay could not charge your plan.</b> Billing works until {dateIN(a.ends_at)}. <Link href="/plans">Pay now or set up auto-pay again</Link></span></div>)
+  if (owner && a.days_left <= 7) return (
+    <div className="banner warn" style={{ margin: '12px 32px 0' }}><span>{a.autopay ? `Your plan renews automatically on ${dateIN(a.ends_at)}.` : <><b>Your plan ends on {dateIN(a.ends_at)}</b> ({a.days_left} day{a.days_left === 1 ? '' : 's'} left). <Link href="/plans">Renew now</Link></>}</span></div>)
   return null
 }

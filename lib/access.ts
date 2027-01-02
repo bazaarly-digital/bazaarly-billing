@@ -1,6 +1,7 @@
 import { supabaseServer } from './supabase-server'
 
-export type Access = { plan: 'trial' | 'starter' | 'standard' | 'pro'; ends_at: string | null; days_left: number; read_only: boolean; branch_limit: number }
+export type Access = { plan: 'trial' | 'starter' | 'standard' | 'pro'; period: 'month' | 'year' | null; extra_branches: number; ends_at: string | null; days_left: number; read_only: boolean;
+  branch_limit: number; staff_limit: number | null; staff_count: number; autopay: boolean; autopay_status: string | null; next_plan: string | null; next_starts_at: string | null }
 
 // The shop's plan and whether it can still make bills (decision 112)
 export async function loadAccess(): Promise<Access | null> {

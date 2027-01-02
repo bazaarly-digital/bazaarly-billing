@@ -16,6 +16,7 @@ const TABS: { href: string; label: string; roles?: Role[]; soon?: boolean }[] = 
   { href: '/staff', label: 'Staff', roles: ['owner'] },
   { href: '/activity', label: 'Activity log', roles: ['owner', 'manager'] },
   { href: '/settings', label: 'Settings', roles: ['owner'] },
+  { href: '/plans', label: 'Plan', roles: ['owner'] },
 ]
 
 export default function Tabs({ role }: { role: Role }) {
