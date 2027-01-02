@@ -30,6 +30,7 @@ export function dailySummaryHtml(d: any): { subject: string; html: string } {
     ${sec('New sign-ups', d.signups.map(who))}
     ${sec('Trials ending in 3 days', d.trials_ending.map((x: any) => `${who(x)} · ends ${day(x.ends_at)}`))}
     ${sec('Plans ending in 3 days (no auto-pay)', d.plans_ending.map((x: any) => `${who(x)} · ends ${day(x.ends_at)}`))}
+    ${sec('Due for deletion (warned 30+ days ago; delete in the control centre)', (d.due_deletion ?? []).map(who))}
     <p style="margin-top:20px;color:#777;font-size:12px">Sent by Ease Bill's daily job. Details are in the control centre.</p></div>`
   const bits = [d.signups.length && `${d.signups.length} new`, d.payments.length && `${rs(paid)} received`, d.autopay_failed.length && `${d.autopay_failed.length} auto-pay failed`].filter(Boolean)
   return { subject: `Ease Bill: ${bits.length ? bits.join(', ') : 'nothing new'}`, html }

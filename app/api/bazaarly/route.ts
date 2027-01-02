@@ -21,9 +21,9 @@ export async function POST(req: Request) {
     case 'shops': return run('eb_cc_shops')
     case 'daily': return run('eb_cc_daily')
     case 'shop': {
-      const { data, error } = await sb.rpc('eb_cc_shop', { p_shop: b.shop })
+      const [{ data, error }, { data: del }] = await Promise.all([sb.rpc('eb_cc_shop', { p_shop: b.shop }), sb.rpc('eb_cc_deletion_state', { p_shop: b.shop })])
       if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-      return data ? NextResponse.json({ ok: true, data }) : NextResponse.json({ error: 'Shop not found' }, { status: 404 })
+      return data ? NextResponse.json({ ok: true, data: { ...data, deletion: del } }) : NextResponse.json({ error: 'Shop not found' }, { status: 404 })
     }
     case 'extend_trial': return run('eb_cc_extend_trial', { p_shop: b.shop, p_days: Number(b.days) })
     case 'record_payment': return run('eb_cc_record_payment', {
@@ -32,6 +32,14 @@ export async function POST(req: Request) {
     case 'pause': return run('eb_cc_pause', { p_shop: b.shop, p_message: String(b.message ?? '').slice(0, 300) })
     case 'resume': return run('eb_cc_resume', { p_shop: b.shop })
     case 'note': return run('eb_cc_add_note', { p_shop: b.shop, p_note: String(b.note ?? '').slice(0, 2000) })
+    case 'delete_shop': {
+      // only when due (6 months after ending, warned 30+ days ago) and the exact shop name is typed (decision 122)
+      const { data: users, error } = await sb.rpc('eb_cc_delete_shop', { p_shop: b.shop, p_confirm: String(b.confirm ?? '') })
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+      let removed = 0
+      for (const u of (users ?? []) as string[]) { const { error: e } = await sb.auth.admin.deleteUser(u); if (!e) removed++ }
+      return NextResponse.json({ ok: true, data: { logins_removed: removed } })
+    }
     case 'help_link': {
       // a one-time link, good for 2 minutes, that signs the browser in as the shop's "Bazaarly support"
       const ticket = crypto.randomBytes(32).toString('hex')

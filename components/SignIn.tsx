@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import { toMobile } from '@/lib/phone'
+import { LegalLinks } from '@/components/Legal'
 
 // Owners sign in (and sign up) with their mobile number and an OTP. Staff sign in with the
 // mobile number and password the owner gave them; older email logins also work there (decision 112).
@@ -80,6 +81,7 @@ export default function SignIn({ signup = false }: { signup?: boolean }) {
           <button className="btn pri" style={{ width: '100%', marginTop: 18 }} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
           <p style={{ fontSize: 13.5, marginTop: 16, color: 'var(--muted)' }}>Shop owner? {link('otp', 'Sign in with an OTP')}. Forgot your password? Ask the owner to set a new one.</p>
         </form>}
+        <LegalLinks />
       </div>
     </div>
   )

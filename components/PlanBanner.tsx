@@ -10,7 +10,7 @@ export default function PlanBanner({ a, owner }: { a: Access | null; owner: bool
     </div>)
   if (a.read_only) return (
     <div className="banner err" role="alert" style={{ margin: '12px 32px 0' }}>
-      <span><b>{a.plan === 'trial' ? `Your free trial ended on ${dateIN(a.ends_at)}.` : `Your plan ended on ${dateIN(a.ends_at)}.`}</b> You can still see and download all your bills and reports, but new bills and changes are paused. {owner ? <Link href="/plans">Choose a plan</Link> : 'Please tell the owner.'}</span>
+      <span><b>{a.plan === 'trial' ? `Your free trial ended on ${dateIN(a.ends_at)}.` : `Your plan ended on ${dateIN(a.ends_at)}.`}</b> You can still see and download all your bills and reports, but new bills and changes are paused. {owner ? <Link href="/plans">Choose a plan</Link> : 'Please tell the owner.'}{a.delete_after && <><br /><b>If the shop is not renewed, its data may be deleted after {dateIN(a.delete_after)}.</b> Download anything you need before then.</>}</span>
     </div>)
   if (owner && a.plan === 'trial') return (
     <div className="banner warn" style={{ margin: '12px 32px 0' }}>

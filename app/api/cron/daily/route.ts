@@ -18,10 +18,19 @@ export async function GET(req: Request) {
     const date = new Date(r.ends_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })
     if (await msg91Send(process.env.MSG91_REMINDER_TEMPLATE_ID, r.phone, { shop: String(r.shop_name ?? '').slice(0, 30), date, days: r.kind === 'd3' ? '3 days' : 'today' })) sent++
   }
+  // 30 days before a long-ended shop's data can be deleted (decision 122). Counted as warned only when sent.
+  const { data: warn } = await svc.rpc('eb_deletion_warnings_due')
+  let warned = 0
+  for (const w of (warn ?? []) as any[]) {
+    const date = new Date(w.delete_on).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })
+    if (await msg91Send(process.env.MSG91_DELETION_TEMPLATE_ID, w.phone, { shop: String(w.shop_name ?? '').slice(0, 30), date })) {
+      await svc.rpc('eb_mark_deletion_warned', { p_shop: w.shop_id }); warned++
+    }
+  }
   let emailed = false
   if (process.env.BAZAARLY_ALERT_EMAIL) {
     const { data: d } = await svc.rpc('eb_cc_daily')
     if (d) { const m = dailySummaryHtml(d); emailed = await sendEmail(process.env.BAZAARLY_ALERT_EMAIL, m.subject, m.html) }
   }
-  return Response.json({ switched, reminders: (due ?? []).length, sent, emailed })
+  return Response.json({ switched, reminders: (due ?? []).length, sent, deletion_warnings: (warn ?? []).length, warned, emailed })
 }

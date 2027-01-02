@@ -9,12 +9,15 @@ import { loadBranches } from '@/lib/branch'
 import { loadAccess } from '@/lib/access'
 import PlanBanner from '@/components/PlanBanner'
 import HelpBanner from '@/components/HelpBanner'
+import { redirect } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff()
   const [{ purities, todayRates }, br, access] = await Promise.all([loadRates(0), loadBranches(), loadAccess()])
+  // the owner agrees to the current terms once (decision 122); staff are never blocked
+  if (staff.role === 'owner' && access && !access.terms_ok) redirect('/agree')
   const shown = purities.filter((p) => p.is_base || p.code === '22K')
   return (
     <>
