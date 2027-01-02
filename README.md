@@ -15,7 +15,7 @@ Jewellery billing and stock app by Bazaarly Digital Technology.
 | S1 | Many shops in one system (shop fence in the database), one login = one shop, branches with their own stock, bill numbers and day close, stock transfers, branch rate | **merged into main** |
 | S2 | Sign-up with mobile OTP (MSG91), 7-day trial with everything in Pro, read-only after the trial, staff sign in with mobile + password | **merged into main** |
 | S3 | Plans by logins and branches, monthly or yearly, Razorpay pay now and auto-pay, upgrade credit, lower plan at renewal, receipts, reminder SMS | **merged into main** |
-| S4 | Bazaarly control centre (in the website admin panel), "Let Bazaarly help", pause, manual payments, daily email | **built, on branch `s4-control-centre`** |
+| S4 | Bazaarly control centre (in the website admin panel), "Let Bazaarly help", pause, manual payments, daily email | **merged into main** |
 | 6 | Importer for the SuprBill backup file | |
 
 ## Set up the system (once)
