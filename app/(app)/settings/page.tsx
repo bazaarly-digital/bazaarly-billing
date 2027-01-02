@@ -3,6 +3,7 @@ import { supabaseServer } from '@/lib/supabase-server'
 import { loadBranches } from '@/lib/branch'
 import SettingsForm from './SettingsForm'
 import BranchesEditor from './BranchesEditor'
+import HelpCard from './HelpCard'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,5 +19,6 @@ export default async function SettingsPage() {
   return <>
     <SettingsForm shop={shop} fy={fy as string} nextNo={current ? series?.next_no ?? 1 : null} branch={current} multiBranch={br.branchCount > 1} />
     <BranchesEditor branches={branches ?? []} limit={br.branchLimit} shopPrefix={shop?.bill_prefix ?? 'GST'} />
+    <HelpCard until={shop?.help_until && new Date(shop.help_until) > new Date() ? shop.help_until : null} canEdit={!!shop?.help_can_edit} />
   </>
 }

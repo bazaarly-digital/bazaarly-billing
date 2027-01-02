@@ -4,6 +4,10 @@ import { type Access, dateIN } from '@/lib/access'
 // Trial days left (owner), and a read-only notice once the trial or plan has ended (everyone)
 export default function PlanBanner({ a, owner }: { a: Access | null; owner: boolean }) {
   if (!a) return null
+  if (a.paused) return (
+    <div className="banner err" role="alert" style={{ margin: '12px 32px 0' }}>
+      <span><b>{a.paused_message || 'This shop is paused by Bazaarly. Please call Bazaarly.'}</b> You can still see and download all your bills and reports, but new bills and changes are paused.</span>
+    </div>)
   if (a.read_only) return (
     <div className="banner err" role="alert" style={{ margin: '12px 32px 0' }}>
       <span><b>{a.plan === 'trial' ? `Your free trial ended on ${dateIN(a.ends_at)}.` : `Your plan ended on ${dateIN(a.ends_at)}.`}</b> You can still see and download all your bills and reports, but new bills and changes are paused. {owner ? <Link href="/plans">Choose a plan</Link> : 'Please tell the owner.'}</span>

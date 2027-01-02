@@ -25,7 +25,7 @@ export default async function Plans() {
       {me.role === 'owner' && <div className="card" style={{ marginTop: 16 }}><b>Payments</b>
         <table className="t num" style={{ marginTop: 6 }}><thead><tr><th>Date</th><th>Receipt</th><th>Plan</th><th>Covers</th><th style={{ textAlign: 'right' }}>Amount</th><th></th></tr></thead><tbody>
           {(pays ?? []).map((p) => <tr key={p.id}><td>{dateIN(p.paid_at)}</td><td>{p.receipt_no}</td>
-            <td>{PLAN_LABEL[p.plan as 'pro']} · {p.period === 'year' ? 'yearly' : 'monthly'}{p.extra_branches ? ` +${p.extra_branches}` : ''}{p.kind === 'autopay' ? ' (auto-pay)' : ''}</td>
+            <td>{PLAN_LABEL[p.plan as 'pro']} · {p.period === 'year' ? 'yearly' : 'monthly'}{p.extra_branches ? ` +${p.extra_branches}` : ''}{p.kind === 'autopay' ? ' (auto-pay)' : p.kind === 'manual' ? ' (paid to Bazaarly)' : ''}</td>
             <td>{dateIN(p.period_start)} – {dateIN(p.period_end)}</td><td style={{ textAlign: 'right' }}>{inr(p.amount_paise)}</td>
             <td><Link href={`/print/payment/${p.id}`} target="_blank">Receipt</Link></td></tr>)}
           {!pays?.length && <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>No payments yet.</td></tr>}</tbody></table></div>}
