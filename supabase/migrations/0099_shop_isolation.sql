@@ -36,7 +36,7 @@ do $$ declare t text; pol record; begin
     execute format('revoke insert, update, delete, truncate on public.%I from authenticated', t);
     execute format('grant select on public.%I to authenticated', t);
     execute format('grant all on public.%I to service_role', t);
-    if t in ('eb_trials','eb_rzp_plans','eb_receipt_series','eb_reminders_sent','eb_cc_notes','eb_cc_requests','eb_help_tickets') then
+    if t in ('eb_trials','eb_rzp_plans','eb_receipt_series','eb_reminders_sent','eb_cc_notes','eb_cc_requests','eb_help_tickets','eb_cc_deletions') then
       execute format('revoke all on public.%I from authenticated', t);   -- server only: no policy, so no rows for anyone else
     elsif t = 'eb_payments' then   -- written only by the server after Razorpay confirms; the owner reads their shop's
       execute format('create policy eb_read on public.%I for select to authenticated using (shop_id = (select public.eb_shop_id()) and (select public.eb_role()) = ''owner'')', t);
@@ -58,6 +58,8 @@ do $$ declare t text; pol record; begin
         case when t in ('eb_staff','eb_activity_log') then '' else ' and (select public.eb_shop_writable())' end);
       if t = 'eb_staff' then
         execute format('create policy eb_read on public.%I for select to authenticated using (shop_id = (select public.eb_shop_id()) and (user_id = (select public.eb_uid()) or (select public.eb_role()) = ''owner''))', t);
+      elsif t = 'eb_terms_agreed' then   -- written only by eb_record_terms; the owner reads their shop's
+        execute format('create policy eb_read on public.%I for select to authenticated using (shop_id = (select public.eb_shop_id()) and (select public.eb_role()) = ''owner'')', t);
       elsif t = 'eb_activity_log' then
         execute format('create policy eb_read on public.%I for select to authenticated using (shop_id = (select public.eb_shop_id()) and (select public.eb_role()) in (''owner'',''manager''))', t);
       else
@@ -82,7 +84,7 @@ do $$ declare f record; begin
         'eb_create_shop','eb_my_branches','eb_set_branch','eb_save_branch','eb_link_staff','eb_user_id_by_email','eb_public_bill',
         'eb_dues_balance','eb_tag_taken','eb_send_transfer','eb_receive_transfer','eb_cancel_transfer',
         'eb_shop_writable','eb_user_id_by_phone','eb_admin_set_plan','eb_check_staff_room','eb_record_payment','eb_apply_next_plans','eb_take_reminders',
-        'eb_staff_live','eb_allow_help','eb_stop_help')
+        'eb_staff_live','eb_allow_help','eb_stop_help','eb_record_terms','eb_accept_terms','eb_deletion_warnings_due','eb_mark_deletion_warned')
         and f.proname not like 'eb\_cc\_%' then
       execute format('alter function %s owner to eb_api', f.sig);
     end if;

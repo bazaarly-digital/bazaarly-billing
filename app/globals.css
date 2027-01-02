@@ -46,3 +46,10 @@ textarea.in{width:100%;border:1.5px solid var(--line);border-radius:10px;padding
 .subtabs a{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted);text-decoration:none;font-weight:600;font-size:13px}
 .subtabs a.on{background:var(--teal);border-color:var(--teal);color:#fff}
 .tag.gold{background:var(--goldbg);color:#8a6200}.tag.red{background:#f3e9ec;color:var(--maroon)}.tag.grey{background:#eee;color:#666}
+/* Legal pages (decision 122) */
+.legal .top nav a { color: #fff; opacity: .9; text-decoration: none }
+.legal .top nav a:hover { opacity: 1; text-decoration: underline }
+.legal h1 { font-size: 28px; margin-bottom: 4px }
+.legal h2 { font-size: 18px; margin: 26px 0 6px }
+.legal p, .legal li { font-size: 15px }
+.legal ul { padding-left: 20px }

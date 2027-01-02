@@ -311,6 +311,10 @@ begin
     raise exception 'This mobile number has already used its free trial. Please contact Bazaarly to continue.';
   end if;
   if v_state is not null and v_state !~ '^[0-9]{2}$' then raise exception 'Pick your state'; end if;
+  -- the owner must agree to the current Terms and Privacy Policy (decision 122; eb_terms_version is in 0010)
+  if p->>'terms_version' is distinct from public.eb_terms_version() then
+    raise exception 'Please tick that you agree to the Terms of Service and Privacy Policy';
+  end if;
   -- 7-day trial with everything in Pro, including 2 branches (decision 112)
   insert into public.eb_shop(shop_name, short_name, business_type, created_by, plan, trial_ends_at, branch_limit, owner_phone, state_code, state_name)
   values (trim(p->>'shop_name'), v_short, coalesce(nullif(p->>'business_type', ''), 'jewellery'), v_uid, 'trial', now() + interval '7 days', 2, v_phone,
@@ -325,6 +329,7 @@ begin
     (v_id, 'silver', '999', 'pure silver',                   99.90, true,  false, 40);
   insert into public.eb_activity_log(shop_id, branch_id, user_id, user_name, action, details)
   values (v_id, v_branch, v_uid, trim(p->>'owner_name'), 'shop.created', jsonb_build_object('shop_name', trim(p->>'shop_name'), 'short_name', v_short));
+  perform public.eb_record_terms(v_id, v_uid, trim(p->>'owner_name'));
   return v_id;
 end $$;
 

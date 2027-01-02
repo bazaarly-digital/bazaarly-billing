@@ -16,6 +16,7 @@ function describe(r: Row): string {
     case 'staff.added': return `Added ${d.name} as ${d.role}${d.all_branches ? ' (all branches)' : d.branch ? ` at ${d.branch}` : ''}`
     case 'plan.paid': return `${d.kind === 'autopay' ? 'Auto-pay paid' : d.kind === 'manual' ? 'Paid Bazaarly directly' : 'Paid'} ₹${Number(d.amount).toLocaleString('en-IN')} for ${String(d.plan).charAt(0).toUpperCase() + String(d.plan).slice(1)} (${d.period === 'year' ? 'yearly' : 'monthly'}${d.extra_branches ? `, +${d.extra_branches} branches` : ''}) until ${new Date(d.until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} · receipt ${d.receipt_no}`
     case 'autopay.off': return 'Turned off auto-pay'
+    case 'terms.agreed': return `Agreed to the Terms of Service and Privacy Policy (version ${d.version})`
     case 'help.allowed': return `Let Bazaarly help until ${new Date(d.until).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} (${d.can_edit ? 'can make changes' : 'view only'})`
     case 'help.stopped': return 'Stopped Bazaarly\'s help'
     case 'help.entered': return `Bazaarly support signed in (${d.can_edit ? 'can make changes' : 'view only'})`

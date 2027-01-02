@@ -19,7 +19,8 @@ export async function middleware(req: NextRequest) {
     },
   })
   const { data: { user } } = await sb.auth.getUser()
-  const open = req.nextUrl.pathname.startsWith('/login') || req.nextUrl.pathname.startsWith('/signup')
+  const open = req.nextUrl.pathname.startsWith('/login') || req.nextUrl.pathname.startsWith('/signup') ||
+    ['/terms', '/privacy', '/refunds', '/contact'].includes(req.nextUrl.pathname)   // legal pages are public (decision 122)
   if (!user && !open) return NextResponse.redirect(new URL('/login', req.url))
   return res
 }

@@ -16,6 +16,7 @@ Jewellery billing and stock app by Bazaarly Digital Technology.
 | S2 | Sign-up with mobile OTP (MSG91), 7-day trial with everything in Pro, read-only after the trial, staff sign in with mobile + password | **merged into main** |
 | S3 | Plans by logins and branches, monthly or yearly, Razorpay pay now and auto-pay, upgrade credit, lower plan at renewal, receipts, reminder SMS | **merged into main** |
 | S4 | Bazaarly control centre (in the website admin panel), "Let Bazaarly help", pause, manual payments, daily email | **merged into main** |
+| S6 | Terms, Privacy, Refunds, Contact pages; agreement at sign-up and once for existing shops; 6-month keeping, warning SMS, deletion from the control centre | **built, on branch `s6-legal`** |
 | 6 | Importer for the SuprBill backup file | |
 
 ## Set up the system (once)
@@ -157,3 +158,13 @@ The screens live in the **website admin panel** (`/admin/easebill`, owner only).
   - The shop sees a banner, and the owner can stop it at once.
 - **Daily email**: the daily job sends the CEO one summary (sign-ups, payments, failed auto-pays, trials and plans ending in 3 days) through Resend.
 - Set up: `EASEBILL_CC_SECRET` (the same value in both projects), `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `RESEND_FROM`, `BAZAARLY_ALERT_EMAIL`. The CEO types these in; they are never sent in chat.
+
+## Legal pages and keeping data (decision 122)
+- Public pages: `/terms`, `/privacy`, `/refunds`, `/contact`. The text is a **draft for a lawyer to check** before the first outside shop signs up. Business details live in `lib/legal.ts` (`BUSINESS`); any not yet given shows on the page as a yellow "[to be filled: …]".
+- **Agreeing:** new shops tick "I agree" at sign-up; the database refuses a shop without it. The owner of an existing shop sees a one-time screen (`/agree`); staff are never blocked. Every agreement is kept in `eb_terms_agreed` (who, version, when).
+  - To publish a changed version: update the text, `TERMS_VERSION` in `lib/legal.ts` and `eb_terms_version()` in `0010_legal.sql`. Every owner then agrees again.
+- **Keeping data:** when a trial or plan ends without renewal, the shop is read-only.
+  - At 5 months the daily job sends the owner an SMS (template `MSG91_DELETION_TEMPLATE_ID`, variables shop and date). The shop counts as warned only if the SMS was sent. Renewing clears the warning.
+  - After 6 months, and at least 30 days after the warning, the shop shows in the control centre under **Due for deletion**. It is deleted only when Bazaarly types the shop name and presses Delete; nothing is automatic.
+  - Deletion removes all shop records and its logins. It keeps the payment receipts and the shop name (8 years, accounts law), the used-trial mobile number, and a one-line record in `eb_cc_deletions`.
+  - Records that can never be deleted (bills, payments, the activity log…) stay that way. The one exception is this whole-shop deletion, marked for its own database step only.
