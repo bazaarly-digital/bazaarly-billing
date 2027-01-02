@@ -5,8 +5,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 // /b/<secret> is the customer's bill link: public, and it reads only that one bill.
 export async function middleware(req: NextRequest) {
   if (/^\/b\/[0-9a-f]{64}$/.test(req.nextUrl.pathname)) return NextResponse.next()
-  // signed by Supabase / Razorpay / Vercel cron: each route checks its own signature or secret
-  if (['/api/hooks/send-sms', '/api/hooks/razorpay', '/api/cron/daily'].includes(req.nextUrl.pathname)) return NextResponse.next()
+  // signed by Supabase / Razorpay / Vercel cron / Bazaarly's control centre, or Bazaarly's help link: each route checks its own signature or secret
+  if (['/api/hooks/send-sms', '/api/hooks/razorpay', '/api/cron/daily', '/api/bazaarly', '/help/enter', '/help/ended'].includes(req.nextUrl.pathname)) return NextResponse.next()
   let res = NextResponse.next({ request: req })
   const sb = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {

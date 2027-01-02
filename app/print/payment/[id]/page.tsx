@@ -28,7 +28,7 @@ export default async function Receipt({ params }: { params: { id: string } }) {
         <R k="For" v={`Ease Bill ${NAME[p.plan]} plan, ${p.period === 'year' ? 'yearly' : 'monthly'}${p.extra_branches ? `, ${p.extra_branches} extra branch${p.extra_branches > 1 ? 'es' : ''}` : ''}`} />
         <R k="Period" v={`${d(p.period_start)} to ${d(p.period_end)}`} />
         {p.credit_paise > 0 && <R k="Less unused days of the earlier plan" v={'− ₹' + (p.credit_paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })} />}
-        <R k="Paid by" v={`${p.kind === 'autopay' ? 'Auto-pay' : 'Online'}${p.method ? ` (${p.method === 'upi' ? 'UPI' : p.method === 'card' ? 'card' : p.method === 'netbanking' ? 'net banking' : p.method})` : ''} via Razorpay`} />
+        <R k="Paid by" v={p.kind === 'manual' ? `${p.method === 'cash' ? 'Cash' : p.method === 'bank' ? 'Bank transfer' : 'UPI'} to Bazaarly${p.reference ? ` (ref. ${p.reference})` : ''}` : `${p.kind === 'autopay' ? 'Auto-pay' : 'Online'}${p.method ? ` (${p.method === 'upi' ? 'UPI' : p.method === 'card' ? 'card' : p.method === 'netbanking' ? 'net banking' : p.method})` : ''} via Razorpay`} />
         <tr><td style={{ padding: '10px 0', fontWeight: 700, fontSize: 15, borderTop: '1px solid #000' }}>Amount received</td><td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700, fontSize: 15, borderTop: '1px solid #000' }}>₹{(p.amount_paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td></tr>
       </tbody></table>
       <p style={{ fontSize: 11.5, color: '#555', marginTop: 14 }}>This is a receipt, not a tax invoice. Bazaarly Digital Technology is not registered under GST, so no GST has been charged.</p>

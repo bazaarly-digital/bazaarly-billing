@@ -8,6 +8,7 @@ import BranchSwitch from '@/components/BranchSwitch'
 import { loadBranches } from '@/lib/branch'
 import { loadAccess } from '@/lib/access'
 import PlanBanner from '@/components/PlanBanner'
+import HelpBanner from '@/components/HelpBanner'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="user"><div className="av">{staff.name.charAt(0).toUpperCase()}</div>{staff.name} · {ROLE_LABEL[staff.role]}<SignOut /></div>
       </header>
       <Tabs role={staff.role} />
+      <HelpBanner a={access} owner={staff.role === 'owner'} />
       <PlanBanner a={access} owner={staff.role === 'owner'} />
       <main className="page">{children}</main>
     </>

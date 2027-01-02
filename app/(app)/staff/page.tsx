@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export default async function StaffPage() {
   const me = await requireStaff(['owner'])
   const sb = supabaseServer()
-  const [{ data }, { data: branches }] = await Promise.all([sb.from('eb_staff').select('user_id,name,role,active,created_at,branch_id,all_branches,login').order('created_at'),
+  const [{ data }, { data: branches }] = await Promise.all([sb.from('eb_staff').select('user_id,name,role,active,created_at,branch_id,all_branches,login').eq('is_support', false).order('created_at'),
     sb.from('eb_branches').select('id,name').eq('active', true).order('created_at')])
   const access = await loadAccess()
   const many = (branches ?? []).length > 1

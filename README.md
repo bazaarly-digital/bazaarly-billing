@@ -15,6 +15,7 @@ Jewellery billing and stock app by Bazaarly Digital Technology.
 | S1 | Many shops in one system (shop fence in the database), one login = one shop, branches with their own stock, bill numbers and day close, stock transfers, branch rate | **merged into main** |
 | S2 | Sign-up with mobile OTP (MSG91), 7-day trial with everything in Pro, read-only after the trial, staff sign in with mobile + password | **merged into main** |
 | S3 | Plans by logins and branches, monthly or yearly, Razorpay pay now and auto-pay, upgrade credit, lower plan at renewal, receipts, reminder SMS | **merged into main** |
+| S4 | Bazaarly control centre (in the website admin panel), "Let Bazaarly help", pause, manual payments, daily email | **built, on branch `s4-control-centre`** |
 | 6 | Importer for the SuprBill backup file | |
 
 ## Set up the system (once)
@@ -141,3 +142,18 @@ npm install
 cp .env.example .env.local   # fill in
 npm run dev                  # http://localhost:3200
 ```
+
+## Bazaarly control centre (decisions 118, 119)
+The screens live in the **website admin panel** (`/admin/easebill`, owner only). They never get this project's service key.
+- The admin panel calls `POST /api/bazaarly` here, signed with `EASEBILL_CC_SECRET` (HMAC over time, one-time id and body).
+  - A request must be under 5 minutes old, and each id works once.
+  - Only these actions exist: list shops, one shop, extend trial, record payment, pause, continue, note, help link. Each runs a server-only `eb_cc_` function.
+- Everything Bazaarly does is written to the shop's activity log as "Bazaarly". Notes stay private to Bazaarly.
+- **Pause**: the shop becomes read-only and shows Bazaarly's message. Nothing is deleted, and paying does not un-pause it.
+- **Manual payment** (cash, bank or UPI to Bazaarly): you choose the plan and period, and whether it starts today or when the paid time ends. The amount is prefilled from the price list. The shop must fit the plan's staff and branch limits. It gets the same BZR receipt.
+- **Let Bazaarly help**: the owner turns it on in Settings for 24 hours, view only or with changes.
+  - The control centre then makes a one-time link, valid for 2 minutes, to `/help/enter`. It signs the browser in as that shop's own "Bazaarly support" login, at manager level with all branches.
+  - This login has a random password each time, is not counted as staff, and works only while the permission lasts.
+  - The shop sees a banner, and the owner can stop it at once.
+- **Daily email**: the daily job sends the CEO one summary (sign-ups, payments, failed auto-pays, trials and plans ending in 3 days) through Resend.
+- Set up: `EASEBILL_CC_SECRET` (the same value in both projects), `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `RESEND_FROM`, `BAZAARLY_ALERT_EMAIL`. The CEO types these in; they are never sent in chat.
